@@ -1,0 +1,206 @@
+{
+  "name": "Travora AI - Autonomous Travel Disruption, Packing & Settlement Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tripcraft-event",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-trip-webhook",
+      "name": "Trip Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "tripcraft-event-hook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\n\nconst tripId = raw.trip_id || `TRIP-${Date.now()}`;\nconst destination = raw.destination || 'Goa, India';\nconst eventType = raw.event_type || 'WEATHER_CHECK';\nconst weatherCondition = (raw.weather_condition || 'CLEAR').toUpperCase();\nconst dayNumber = Number(raw.day_number || 2);\nconst groupSize = Number(raw.group_size || 4);\nconst totalSpent = Number(raw.total_spent || 0);\n\nlet riskLevel = 'LOW';\nlet riskScore = 15;\nlet requiresReplan = false;\n\nif (/STORM|HEAVY_RAIN|LANDSLIDE|CYCLONE|FLOOD/i.test(weatherCondition)) {\n  riskLevel = 'CRITICAL';\n  riskScore = 92;\n  requiresReplan = true;\n} else if (/RAIN|FOG|HEATWAVE|CROWD_ALERT/i.test(weatherCondition)) {\n  riskLevel = 'HIGH';\n  riskScore = 74;\n  requiresReplan = true;\n}\n\nreturn [{\n  json: {\n    trip_id: tripId,\n    destination,\n    event_type: eventType,\n    weather_condition: weatherCondition,\n    day_number: dayNumber,\n    group_size: groupSize,\n    total_spent: totalSpent,\n    risk_level: riskLevel,\n    risk_score: riskScore,\n    requires_replan: requiresReplan,\n    checked_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "node-classify-risk",
+      "name": "Parse & Classify Trip Risk",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIPCRAFT_BACKEND_URL || 'http://localhost:8000' }}/api/trips/triage-replan",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-call-rag-mcp",
+      "name": "Call Travora RAG + MCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-replan-true",
+              "leftValue": "={{ $('Parse & Classify Trip Risk').item.json.requires_replan }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-is-disruption",
+      "name": "Disruption Detected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OPENCLAW_AGENT_URL || 'http://localhost:8000' }}/api/openclaw/weather-advisory",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ destination: $('Parse & Classify Trip Risk').item.json.destination, day_number: $('Parse & Classify Trip Risk').item.json.day_number }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-openclaw-advisory",
+      "name": "OpenClaw Live Weather Probe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1210, 180],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GROUP_ALERT_WEBHOOK_URL || 'https://httpbin.org/post' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: `⛈️ [Travora AI Alert - ${$('Parse & Classify Trip Risk').item.json.risk_level}] ${$('Parse & Classify Trip Risk').item.json.destination} Day ${$('Parse & Classify Trip Risk').item.json.day_number}: ${$('Parse & Classify Trip Risk').item.json.weather_condition} detected! Outdoor spots auto-swapped with indoor alternatives. Open Travora App to view updated itinerary.` }) }}",
+        "options": {}
+      },
+      "id": "node-group-alert",
+      "name": "Notify Group (App + Discord)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1460, 180],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', trip_risk: $('Parse & Classify Trip Risk').item.json, ai_replan: $('Call Travora RAG + MCP').item.json }) }}",
+        "options": {}
+      },
+      "id": "node-respond-tripcraft",
+      "name": "Respond to Travora App",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1700, 300]
+    }
+  ],
+  "connections": {
+    "Trip Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse & Classify Trip Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Classify Trip Risk": {
+      "main": [
+        [
+          {
+            "node": "Call Travora RAG + MCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Travora RAG + MCP": {
+      "main": [
+        [
+          {
+            "node": "Disruption Detected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disruption Detected?": {
+      "main": [
+        [
+          {
+            "node": "OpenClaw Live Weather Probe",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Travora App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenClaw Live Weather Probe": {
+      "main": [
+        [
+          {
+            "node": "Notify Group (App + Discord)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Group (App + Discord)": {
+      "main": [
+        [
+          {
+            "node": "Respond to Travora App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "tripcraft-v1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

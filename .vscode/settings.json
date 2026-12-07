@@ -1,0 +1,5 @@
+{
+  "dart.flutterHotReloadOnSave": "all",
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 800
+}
