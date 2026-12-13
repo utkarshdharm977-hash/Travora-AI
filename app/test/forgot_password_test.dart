@@ -90,6 +90,13 @@ void main() {
       );
       expect(offlineRes.ok, isFalse);
       expect(offlineRes.networkUnreachable, isTrue);
+
+      BackendApiService.configure('');
+      BackendApiService.configureDefaultIfUnset();
+      expect(
+        BackendApiService.baseUrl,
+        'https://travora-ai-production.up.railway.app',
+      );
     });
   });
 
@@ -111,7 +118,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 1200));
 
-        // Register mode hides Forgot Password
+        // Demo Fill is removed & Register mode hides Forgot Password
+        expect(find.byKey(const Key('auth_demo_fill_button')), findsNothing);
         expect(find.byKey(const Key('forgot_password_button')), findsNothing);
 
         // Switch to Login mode

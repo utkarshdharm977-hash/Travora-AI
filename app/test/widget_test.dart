@@ -1223,10 +1223,16 @@ void main() {
     expect(find.byKey(const Key('auth_name_input')), findsNothing);
     expect(find.byKey(const Key('auth_email_input')), findsNothing);
 
-    // Demo Fill + Login authenticates into HomeShell
-    await tester.ensureVisible(find.byKey(const Key('auth_demo_fill_button')));
-    await tester.tap(find.byKey(const Key('auth_demo_fill_button')));
-    await tester.pump(const Duration(milliseconds: 1000));
+    // Demo Fill button removed; manual credentials + Login authenticates into HomeShell
+    expect(find.byKey(const Key('auth_demo_fill_button')), findsNothing);
+    await tester.enterText(
+      find.byKey(const Key('auth_phone_input')),
+      '8087412366',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth_password_input')),
+      'travora-demo-pass',
+    );
     await tester.ensureVisible(find.byKey(const Key('auth_submit_button')));
     await tester.tap(find.byKey(const Key('auth_submit_button')));
     await tester.pump(const Duration(milliseconds: 600));

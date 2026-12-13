@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import type { NextFunction, Request, Response } from 'express';
 import type { AuthService, AuthTokenPayload } from '../services/authService.ts';
 import type { UserRole } from '../types.ts';
@@ -22,6 +23,12 @@ export function createAuthMiddleware(authService: AuthService) {
     }
 
     req.user = payload;
+    Sentry.setUser({
+      id: payload.sub,
+      email: payload.email,
+      username: payload.name,
+    });
+    Sentry.setTag('user.role', payload.role);
     next();
   }
 

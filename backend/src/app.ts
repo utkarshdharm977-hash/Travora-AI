@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { seedInitialData } from './data/seedCatalog.ts';
@@ -127,6 +128,8 @@ export async function createApp(config: AppConfig = {}) {
   app.use('/api/mcp', createMcpRouter(mcpService, authMiddleware));
   app.use('/api/whatsapp', createWhatsAppRouter(whatsappChatService));
   app.use('/api', createWebhooksRouter(tripService, weatherService, n8nSecret, voiceCallService, ragService, openClawSecret));
+
+  Sentry.setupExpressErrorHandler(app);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     console.error('[Travora Backend Error]', err);

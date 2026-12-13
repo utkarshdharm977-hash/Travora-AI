@@ -72,7 +72,6 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
   bool _isSubmitting = false;
   bool _obscurePassword = true;
   bool _whatsappAlertsEnabled = true;
-  bool _demoFilledFlash = false;
   UserRole _selectedRole = UserRole.organizer;
   String? _authError;
 
@@ -184,27 +183,6 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       _sheenCtrl.forward(from: 0.0);
       _triggerWindGust();
     }
-  }
-
-  void _fillDemoUser() {
-    final demo = AppUser.demoDefault();
-    setState(() {
-      _authError = null;
-      _demoFilledFlash = true;
-      _nameCtrl.text = demo.name;
-      _phoneCtrl.text = demo.whatsappPhone.substring(2);
-      _emailCtrl.text = demo.email;
-      _passwordCtrl.text = 'travora-demo-pass';
-      _selectedRole = demo.role;
-      _whatsappAlertsEnabled = true;
-    });
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      _sheenCtrl.forward(from: 0.0);
-      _triggerWindGust();
-    }
-    Future<void>.delayed(const Duration(milliseconds: 900), () {
-      if (mounted) setState(() => _demoFilledFlash = false);
-    });
   }
 
   Future<void> _submit() async {
@@ -445,8 +423,10 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                       builder: (context, safeConstraints) {
                         final isTallViewport = safeConstraints.maxHeight > 720;
                         final heroToCardGap = isTallViewport
-                            ? (safeConstraints.maxHeight * 0.14).clamp(24.0, 125.0)
-                            : 14.0;
+                            ? (safeConstraints.maxHeight *
+                                    (_isRegister ? 0.17 : 0.24))
+                                .clamp(32.0, 200.0)
+                            : 18.0;
                         return SingleChildScrollView(
                           padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
                           child: ConstrainedBox(
@@ -467,7 +447,12 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                     _buildTopBar(),
                                     const SizedBox(height: 8),
                                     _buildEditorialHero(),
-                                    SizedBox(height: heroToCardGap),
+                                    AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 280),
+                                      curve: Curves.easeOutCubic,
+                                      height: heroToCardGap,
+                                    ),
                                     _buildAuthCard(),
                                   ],
                                 ),
@@ -590,70 +575,6 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            AnimatedScale(
-              scale: _demoFilledFlash ? 1.06 : 1.0,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutBack,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      key: const Key('auth_demo_fill_button'),
-                      onTap: _fillDemoUser,
-                      borderRadius: BorderRadius.circular(999),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 240),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _demoFilledFlash
-                              ? AppColors.sage
-                              : Colors.white.withValues(alpha: 0.74),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: _demoFilledFlash
-                                ? AppColors.sage
-                                : AppColors.sage.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _demoFilledFlash
-                                  ? Icons.check_rounded
-                                  : Icons.bolt_rounded,
-                              size: 14,
-                              color: _demoFilledFlash
-                                  ? Colors.white
-                                  : AppColors.sageDark,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Demo Fill',
-                              style: TextStyle(
-                                fontFamily: 'Outfit',
-                                fontVariations: const [FontVariation.weight(700)],
-                                color: _demoFilledFlash
-                                    ? Colors.white
-                                    : AppColors.sageDark,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ),

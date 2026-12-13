@@ -1,0 +1,391 @@
+<mxfile host="app.diagrams.net" modified="2026-12-14T00:40:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="travora-clean-arch" name="Travora AI - Clean Architecture, OTP, n8n &amp; 7 AI Models">
+    <mxGraphModel dx="2000" dy="1200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2600" pageHeight="1700" background="#0B1120" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- ==================== HEADER BANNER ==================== -->
+        <mxCell id="hdr" value="&lt;b style=&quot;font-size:21px;color:#F8FAFC&quot;&gt;TRAVORA AI (TripCraft AI) — Complete System Architecture, OTP Flow, n8n &amp; 7-Model AI Stack&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px;color:#94A3B8&quot;&gt;Flutter App (app/) • Node.js/Express Backend (backend/ on Railway) • 7 AI Models + API Keys • Nodemailer OTP • Custom MCP • n8n Cloud • OpenClaw • Evolution WhatsApp Docker • Supabase pgvector&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#38BDF8;strokeWidth=2;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="2520" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 1: CLIENTS & EDGE CHANNELS ==================== -->
+        <mxCell id="zone_clients" value="&lt;b&gt;1. CLIENTS &amp;amp; EDGE CHANNELS (app/ &amp;amp; web/)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#38BDF8;strokeWidth=2;fontColor=#38BDF8;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="105" width="500" height="765" as="geometry" />
+        </mxCell>
+
+        <mxCell id="u1" value="&lt;b style=&quot;color:#F8FAFC&quot;&gt;Travelers &amp;amp; RBAC Roles&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;Organizer | Member | Guest Viewer&lt;br&gt;Channels: Android App, WhatsApp, Voice Call, Web&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#60A5FA;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="65" y="150" width="450" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c1" value="&lt;b style=&quot;color:#38BDF8;font-size:13px&quot;&gt;Flutter Android App (app/ — Dart ^3.12.2, Material 3)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#E2E8F0&quot;&gt;&lt;b&gt;Tabs:&lt;/b&gt; Auth (OTP), Explore, Itinerary, Bookings, Split/UPI, Scam RAG, AI Chat&lt;br&gt;&lt;b&gt;Packages:&lt;/b&gt; &lt;code&gt;http&lt;/code&gt; (REST), &lt;code&gt;mobile_scanner&lt;/code&gt; &amp;amp; &lt;code&gt;qr_flutter&lt;/code&gt; (QR),&lt;br&gt;&lt;code&gt;flutter_tts&lt;/code&gt; &amp;amp; &lt;code&gt;speech_to_text&lt;/code&gt; (Voice), &lt;code&gt;url_launcher&lt;/code&gt; (UPI/WA/Maps),&lt;br&gt;&lt;code&gt;image_picker&lt;/code&gt; (Ticket/Photo), &lt;code&gt;video_player&lt;/code&gt; (Destination reels)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#0284C7;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="65" y="245" width="450" height="225" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c2" value="&lt;b style=&quot;color:#38BDF8&quot;&gt;Native Android Alarm Engine (Kotlin)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Files:&lt;/b&gt; TripAlarmEngine.kt, TripAlarmReceiver.kt&lt;br&gt;&lt;b&gt;Tools:&lt;/b&gt; Android AlarmManager + MediaPlayer + Vibrator (Departure &amp;amp; Packing alerts)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#0284C7;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="65" y="490" width="450" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c3" value="&lt;b style=&quot;color:#38BDF8&quot;&gt;Offline-Ready App Services (app/lib/services/)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;SettlementEngine (DSA), ScamRagEngine, LiveWeatherService (Open-Meteo),&lt;br&gt;TicketParserService (SMS/QR), GroupTripSyncService, PlaceMediaService&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#0284C7;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="65" y="620" width="450" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c4" value="&lt;b style=&quot;color:#94A3B8&quot;&gt;Web Dashboard Module (web/)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Tools:&lt;/b&gt; Next.js 16.5, React 19, TypeScript, Tailwind v4, Framer Motion, Lucide&lt;br&gt;&lt;b&gt;Status:&lt;/b&gt; Standalone AegisOps SRE telemetry UI shell in repo&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#64748B;dashed=1;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="65" y="740" width="450" height="110" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 2: FLOW A - AUTH & EMAIL OTP PIPELINE ==================== -->
+        <mxCell id="zone_otp" value="&lt;b&gt;2. FLOW A — AUTHENTICATION, RBAC &amp;amp; EMAIL OTP PIPELINE (How OTP Works)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#10B981;strokeWidth=2;fontColor=#34D399;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="590" y="105" width="990" height="290" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otp1" value="&lt;b style=&quot;color:#34D399&quot;&gt;1. OTP Request API&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#E2E8F0&quot;&gt;&lt;code&gt;/api/auth/register/request-otp&lt;/code&gt;&lt;br&gt;&lt;code&gt;/forgot-password/request-otp&lt;/code&gt;&lt;br&gt;Zod validates Email, Phone, Role&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#10B981;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="615" y="155" width="215" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otp2" value="&lt;b style=&quot;color:#34D399&quot;&gt;2. Generate &amp;amp; Save OTP&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#E2E8F0&quot;&gt;&lt;b&gt;authService.ts&lt;/b&gt;&lt;br&gt;6-digit OTP + Expiry hashed &amp;amp;&lt;br&gt;saved in &lt;code&gt;registration_otps&lt;/code&gt; DB&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#10B981;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="860" y="155" width="215" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otp3" value="&lt;b style=&quot;color:#34D399&quot;&gt;3. Email Dispatch (SMTP)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#E2E8F0&quot;&gt;&lt;b&gt;Nodemailer (emailService.ts)&lt;/b&gt;&lt;br&gt;Keys: &lt;code&gt;GMAIL_USER&lt;/code&gt; + &lt;code&gt;GMAIL_APP_PASSWORD&lt;/code&gt;&lt;br&gt;or &lt;code&gt;SMTP_HOST/PORT/PASS&lt;/code&gt; (Dev fallback)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#10B981;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1105" y="155" width="225" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otp4" value="&lt;b style=&quot;color:#34D399&quot;&gt;4. Verify → JWT + Call&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#E2E8F0&quot;&gt;&lt;code&gt;/register/verify-otp&lt;/code&gt;&lt;br&gt;Issues &lt;b&gt;JWT&lt;/b&gt; (&lt;code&gt;JWT_SECRET&lt;/code&gt;)&lt;br&gt;+ Triggers Welcome AI Call&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#10B981;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1360" y="155" width="195" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otp_note" value="&lt;b style=&quot;color:#A7F3D0&quot;&gt;RBAC Enforcement (middleware/auth.ts):&lt;/b&gt; &lt;span style=&quot;color:#CBD5E1;font-size:11px&quot;&gt;Bearer JWT checks role (&lt;b&gt;Organizer / Member / Guest&lt;/b&gt;) across &lt;code&gt;/api/trips&lt;/code&gt;, &lt;code&gt;/api/rag&lt;/code&gt;, &lt;code&gt;/api/mcp&lt;/code&gt;. Also supports password login via Email or WhatsApp Phone.&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#059669;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="615" y="295" width="940" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 3: CORE BACKEND SERVICES & MCP ==================== -->
+        <mxCell id="zone_backend" value="&lt;b&gt;3. CORE BACKEND SERVICES &amp;amp; CUSTOM MCP (backend/ — Node.js v24 + TS + Express 5 | Railway)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#22C55E;strokeWidth=2;fontColor=#4ADE80;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="590" y="420" width="990" height="450" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b1" value="&lt;b style=&quot;color:#4ADE80&quot;&gt;Trip &amp;amp; Weather Shield&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Files:&lt;/b&gt; tripService, weatherService&lt;br&gt;&lt;b&gt;API:&lt;/b&gt; Open-Meteo (&lt;code&gt;ENABLE_LIVE_WEATHER&lt;/code&gt;)&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Risk score 0–100; auto-swaps outdoor spots to indoor alternatives&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#22C55E;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="615" y="470" width="300" height="175" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b2" value="&lt;b style=&quot;color:#4ADE80&quot;&gt;FinTech Split &amp;amp; UPI (DSA)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;File:&lt;/b&gt; settlementService.ts&lt;br&gt;&lt;b&gt;Algo:&lt;/b&gt; Greedy Min-Cashflow Graph&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; NLP bill parsing → min N-1 transfers + &lt;code&gt;upi://pay&lt;/code&gt; deep links&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#22C55E;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="935" y="470" width="300" height="175" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b3" value="&lt;b style=&quot;color:#4ADE80&quot;&gt;Live Ticket Lookup&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;File:&lt;/b&gt; ticketLookupService.ts&lt;br&gt;&lt;b&gt;Keys:&lt;/b&gt; &lt;code&gt;AVIATIONSTACK_API_KEY&lt;/code&gt; (Flight) + &lt;code&gt;RAPIDAPI_IRCTC_KEY&lt;/code&gt; (PNR)&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Live status or QR/SMS vault mode&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#22C55E;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1255" y="470" width="300" height="175" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b4" value="&lt;b style=&quot;color:#A78BFA&quot;&gt;Custom MCP Server (6 Tools)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;SDK:&lt;/b&gt; &lt;code&gt;@modelcontextprotocol/sdk&lt;/code&gt; + Zod&lt;br&gt;&lt;b&gt;Tools:&lt;/b&gt; get_trip_itinerary, add_trip_expense, calculate_min_settlement, replan_weather_conflict, update_packing_checklist, publish_scam_intel&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#8B5CF6;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="615" y="670" width="300" height="175" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b5" value="&lt;b style=&quot;color:#F472B6&quot;&gt;Hybrid Outbound AI Voice&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;1. Bolna AI:&lt;/b&gt; &lt;code&gt;BOLNA_API_KEY&lt;/code&gt;, &lt;code&gt;AGENT_ID&lt;/code&gt;&lt;br&gt;&lt;b&gt;2. Twilio:&lt;/b&gt; &lt;code&gt;TWILIO_ACCOUNT_SID/TOKEN&lt;/code&gt;&lt;br&gt;&lt;b&gt;3. Fallback:&lt;/b&gt; Free In-App Internet Call + Profanity/Abuse Guard&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#EC4899;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="935" y="670" width="300" height="175" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b6" value="&lt;b style=&quot;color:#4ADE80&quot;&gt;Webhooks &amp;amp; WhatsApp Log&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Routes:&lt;/b&gt; &lt;code&gt;/webhooks/n8n-alert&lt;/code&gt;, &lt;code&gt;/openclaw/scam-ingest&lt;/code&gt;, &lt;code&gt;/api/whatsapp&lt;/code&gt;&lt;br&gt;&lt;b&gt;Keys:&lt;/b&gt; &lt;code&gt;N8N_WEBHOOK_SECRET&lt;/code&gt;, &lt;code&gt;OPENCLAW_WEBHOOK_SECRET&lt;/code&gt;&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#22C55E;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1255" y="670" width="300" height="175" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 4: FLOW B - 7 AI MODELS, API KEYS & RAG CASCADE ==================== -->
+        <mxCell id="zone_ai" value="&lt;b&gt;4. FLOW B — 7 AI MODELS, API KEYS CASCADE &amp;amp; VECTOR RAG (ragService.ts, ai.ts, voiceCallService.ts)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#C084FC;strokeWidth=2;fontColor=#C084FC;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1630" y="105" width="930" height="500" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ai_in" value="&lt;b style=&quot;color:#E879F9&quot;&gt;AI &amp;amp; RAG Router&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#E2E8F0&quot;&gt;&lt;code&gt;/api/ai/chat&lt;/code&gt; &amp;amp; &lt;code&gt;/api/rag/insider-search&lt;/code&gt;&lt;br&gt;Injects Live App Context + Scam KB&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#C084FC;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="155" width="250" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m_embed" value="&lt;b style=&quot;color:#F0ABFC&quot;&gt;Model 1: gemini-embedding-001&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;GEMINI_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; 768-dim Vector Embeddings for pgvector Scam/Permit RAG&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#A855F7;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="270" width="250" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m_hash" value="&lt;b style=&quot;color:#CBD5E1&quot;&gt;Zero-Key Fallback: SHA-256 Hash&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#94A3B8&quot;&gt;Deterministic 768-dim vectors + JS Cosine Similarity (Tests/Offline)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#64748B;dashed=1;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="390" width="250" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m_wiki" value="&lt;b style=&quot;color:#CBD5E1&quot;&gt;Zero-Key Web: Wikipedia REST&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#94A3B8&quot;&gt;General-knowledge fallback if all LLM keys are empty&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#64748B;dashed=1;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="500" width="250" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- 6 Generative Models Cascade -->
+        <mxCell id="m1" value="&lt;b style=&quot;color:#E879F9&quot;&gt;Model 2: gemini-3.5-flash-lite&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;GEMINI_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Primary Fast AI Chat &amp;amp; RAG&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#C084FC;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1950" y="155" width="280" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m2" value="&lt;b style=&quot;color:#E879F9&quot;&gt;Model 3: gemini-3.5-flash&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;GEMINI_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Secondary Gemini Fallback&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#C084FC;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2255" y="155" width="280" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m3" value="&lt;b style=&quot;color:#E879F9&quot;&gt;Model 4: gemini-flash-latest&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;GEMINI_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Tertiary Gemini Fallback&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#C084FC;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1950" y="270" width="280" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m4" value="&lt;b style=&quot;color:#FBBF24&quot;&gt;Model 5: llama-3.3-70b-versatile&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Provider:&lt;/b&gt; Groq | &lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;GROQ_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; High-Speed Chat LLM Fallback&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#F59E0B;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2255" y="270" width="280" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m5" value="&lt;b style=&quot;color:#FBBF24&quot;&gt;Model 6: llama-3.1-8b-instant&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Provider:&lt;/b&gt; Groq | &lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;GROQ_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Real-Time Voice Call Dialog LLM&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#F59E0B;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1950" y="390" width="280" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m6" value="&lt;b style=&quot;color:#34D399&quot;&gt;Model 7: gpt-4o-mini&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Provider:&lt;/b&gt; OpenAI | &lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;OPENAI_API_KEY&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Final Cloud LLM Fallback&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#10B981;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2255" y="390" width="280" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ai_note" value="&lt;b style=&quot;color:#E879F9&quot;&gt;Flutter App Client Mode:&lt;/b&gt; &lt;span style=&quot;color:#CBD5E1;font-size:11px&quot;&gt;&lt;code&gt;ai_assistant_service.dart&lt;/code&gt; also supports build-time &lt;code&gt;--dart-define&lt;/code&gt; keys (&lt;code&gt;GEMINI_API_KEY&lt;/code&gt;, &lt;code&gt;GROQ_API_KEY&lt;/code&gt;, &lt;code&gt;OPENAI_API_KEY&lt;/code&gt;) or proxies safely through Backend &lt;code&gt;/api/ai/chat&lt;/code&gt;.&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#9333EA;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1950" y="500" width="585" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 5: FLOW C - n8n CLOUD, OPENCLAW & WHATSAPP DOCKER ==================== -->
+        <mxCell id="zone_n8n" value="&lt;b&gt;5. FLOW C — n8n CLOUD AUTOMATION, OPENCLAW &amp;amp; EVOLUTION WHATSAPP DOCKER&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#F59E0B;strokeWidth=2;fontColor=#FBBF24;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1630" y="630" width="930" height="610" as="geometry" />
+        </mxCell>
+
+        <!-- n8n Pipeline Steps -->
+        <mxCell id="n8n_wh" value="&lt;b style=&quot;color:#FB923C&quot;&gt;1. n8n Webhook&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;code&gt;utkarsh006.app.n8n.cloud&lt;/code&gt;&lt;br&gt;Receives Trip/WA events&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#EA580C;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="680" width="195" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="n8n_cls" value="&lt;b style=&quot;color:#FB923C&quot;&gt;2. Code: Risk &amp;amp; Brain&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;Scores Weather (0–100) &amp;amp;&lt;br&gt;validates WhatsApp intent&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#EA580C;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1880" y="680" width="205" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="n8n_if" value="&lt;b style=&quot;color:#FB923C&quot;&gt;3. IF + Live APIs&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;RAG+MCP Replan, Nominatim&lt;br&gt;(POIs/Hotels) &amp;amp; Wikipedia&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#EA580C;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2115" y="680" width="205" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="n8n_out" value="&lt;b style=&quot;color:#FB923C&quot;&gt;4. Notify &amp;amp; Self-Heal&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;Reply, Wait 30s Nudge,&lt;br&gt;Discord &amp;amp; ErrorTrigger Alert&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#EA580C;fontColor=#F8FAFC;align=center;verticalAlign=middle;spacing=6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2345" y="680" width="190" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Evolution Docker -->
+        <mxCell id="evo_api" value="&lt;b style=&quot;color:#2DD4BF&quot;&gt;Evolution WhatsApp Gateway (evolution-docker/)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Container:&lt;/b&gt; &lt;code&gt;evoapicloud/evolution-api:v2.3.7&lt;/code&gt; (Port 8080)&lt;br&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;AUTHENTICATION_API_KEY&lt;/code&gt; | &lt;b&gt;Script:&lt;/b&gt; &lt;code&gt;start-whatsapp-gateway.ps1&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Unlimited WhatsApp Web QR pairing &amp;amp; webhook relay to n8n&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#14B8A6;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="815" width="430" height="140" as="geometry" />
+        </mxCell>
+
+        <mxCell id="evo_db" value="&lt;b style=&quot;color:#2DD4BF&quot;&gt;Docker Cache &amp;amp; DB (docker-compose.yml)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;PostgreSQL 15 Alpine:&lt;/b&gt; Stores WhatsApp session instances (&lt;code&gt;evo_pgdata&lt;/code&gt;)&lt;br&gt;&lt;b&gt;Redis Alpine:&lt;/b&gt; Fast instance cache (&lt;code&gt;evolution-api:&lt;/code&gt;, TTL 3600s)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#14B8A6;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="975" width="430" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- OpenClaw & Outbound Channels -->
+        <mxCell id="oc_agent" value="&lt;b style=&quot;color:#FBBF24&quot;&gt;OpenClaw Agent (docs/openclaw-scam-intel/)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Sources:&lt;/b&gt; cybercrime.gov.in, state tourism portals, Open-Meteo&lt;br&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;OPENCLAW_WEBHOOK_SECRET&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Probes weather &amp;amp; pushes scam intel to MCP / pgvector RAG&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#F59E0B;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2115" y="815" width="420" height="140" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ext_comms" value="&lt;b style=&quot;color:#FBBF24&quot;&gt;Live Notification &amp;amp; Geo Endpoints&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• WhatsApp (Evolution / Meta Cloud / &lt;code&gt;wa.me&lt;/code&gt;) &amp;amp; Discord Webhook&lt;br&gt;• OpenStreetMap Nominatim (POIs/Hotels), Wikipedia REST, Google Maps&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#F59E0B;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="2115" y="975" width="420" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="n8n_files" value="&lt;b style=&quot;color:#FDBA74&quot;&gt;3 Active n8n Workflows (n8n/):&lt;/b&gt; &lt;span style=&quot;color:#CBD5E1;font-size:11px&quot;&gt;(1) &lt;b&gt;tripcraft-workflow.json&lt;/b&gt; (7 nodes: Risk Classifier → RAG+MCP → OpenClaw → Discord/App) &amp;nbsp;|&amp;nbsp; (2) &lt;b&gt;tripcraft-whatsapp-workflow.json&lt;/b&gt; (Meta Cloud verify + self-healing query + 30s nudge) &amp;nbsp;|&amp;nbsp; (3) &lt;b&gt;tripcraft-evolution-whatsapp-workflow.json&lt;/b&gt; (Unlimited Evolution bot + Nominatim + Wikipedia + Crash Alert)&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#EA580C;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1655" y="1100" width="880" height="115" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 6: DATA LAYER & ENV KEYS ==================== -->
+        <mxCell id="zone_data" value="&lt;b&gt;6. DATA PERSISTENCE, VECTOR DB &amp;amp; API KEYS REGISTRY&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#06B6D4;strokeWidth=2;fontColor=#22D3EE;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="900" width="1540" height="340" as="geometry" />
+        </mxCell>
+
+        <mxCell id="db_supa" value="&lt;b style=&quot;color:#22D3EE&quot;&gt;Supabase PostgreSQL + pgvector&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;DATABASE_URL&lt;/code&gt; | &lt;code&gt;pg&lt;/code&gt; driver (&lt;code&gt;supabase/schema.sql&lt;/code&gt;)&lt;br&gt;&lt;b&gt;14 Tables:&lt;/b&gt; users, logins, registration_otps, reset_otps, trips, activities, expenses, packing_items, bookings, &lt;code&gt;rag_guides (vector 768)&lt;/code&gt;, n8n_alerts, mcp_tool_logs, voice_calls, whatsapp_ai_chats&lt;/span&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=14;fillColor=#1E293B;strokeColor=#06B6D4;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=14;spacingRight=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="65" y="945" width="520" height="165" as="geometry" />
+        </mxCell>
+
+        <mxCell id="db_sql" value="&lt;b style=&quot;color:#22D3EE&quot;&gt;Local SQLite Fallback&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;&lt;b&gt;Key:&lt;/b&gt; &lt;code&gt;DB_PATH=./data/travora.db&lt;/code&gt;&lt;br&gt;&lt;b&gt;Kaam:&lt;/b&gt; Auto-fallback if PostgreSQL is unreachable; WAL mode + JS Cosine Similarity vector search&lt;/span&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=14;fillColor=#1E293B;strokeColor=#06B6D4;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=14;spacingRight=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="615" y="945" width="430" height="165" as="geometry" />
+        </mxCell>
+
+        <mxCell id="devops" value="&lt;b style=&quot;color:#22D3EE&quot;&gt;Deploy, Tests &amp;amp; Governance&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• &lt;b&gt;Railway:&lt;/b&gt; &lt;code&gt;backend/railway.json&lt;/code&gt; (Railpack + &lt;code&gt;/health&lt;/code&gt;)&lt;br&gt;• &lt;b&gt;Node Test:&lt;/b&gt; 5 backend suites (&lt;code&gt;tests/*.test.ts&lt;/code&gt;)&lt;br&gt;• &lt;b&gt;Flutter Test:&lt;/b&gt; 5 mobile suites (&lt;code&gt;app/test/*.dart&lt;/code&gt;)&lt;br&gt;• &lt;b&gt;AI Usage Log:&lt;/b&gt; &lt;code&gt;docs/AI_USAGE_LOG.md&lt;/code&gt;&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#06B6D4;fontColor=#F8FAFC;align=left;verticalAlign=middle;spacingLeft=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1075" y="945" width="480" height="165" as="geometry" />
+        </mxCell>
+
+        <mxCell id="env_bar" value="&lt;b style=&quot;color:#22D3EE&quot;&gt;All .env API Keys &amp;amp; Secrets:&lt;/b&gt; &lt;span style=&quot;color:#CBD5E1;font-size:11px&quot;&gt;&lt;b&gt;AI:&lt;/b&gt; &lt;code&gt;GEMINI_API_KEY&lt;/code&gt;, &lt;code&gt;GROQ_API_KEY&lt;/code&gt;, &lt;code&gt;OPENAI_API_KEY&lt;/code&gt; &amp;nbsp;|&amp;nbsp; &lt;b&gt;Auth/OTP:&lt;/b&gt; &lt;code&gt;JWT_SECRET&lt;/code&gt;, &lt;code&gt;GMAIL_USER&lt;/code&gt;, &lt;code&gt;GMAIL_APP_PASSWORD&lt;/code&gt;, &lt;code&gt;SMTP_*&lt;/code&gt; &amp;nbsp;|&amp;nbsp; &lt;b&gt;Voice:&lt;/b&gt; &lt;code&gt;BOLNA_API_KEY&lt;/code&gt;, &lt;code&gt;BOLNA_AGENT_ID&lt;/code&gt;, &lt;code&gt;TWILIO_ACCOUNT_SID/AUTH_TOKEN&lt;/code&gt; &amp;nbsp;|&amp;nbsp; &lt;b&gt;Tickets:&lt;/b&gt; &lt;code&gt;AVIATIONSTACK_API_KEY&lt;/code&gt;, &lt;code&gt;RAPIDAPI_IRCTC_KEY&lt;/code&gt; &amp;nbsp;|&amp;nbsp; &lt;b&gt;Webhooks/WA:&lt;/b&gt; &lt;code&gt;N8N_OUTBOUND_WEBHOOK_URL&lt;/code&gt;, &lt;code&gt;N8N_WEBHOOK_SECRET&lt;/code&gt;, &lt;code&gt;OPENCLAW_WEBHOOK_SECRET&lt;/code&gt;, &lt;code&gt;AUTHENTICATION_API_KEY&lt;/code&gt;&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111827;strokeColor=#0891B2;fontColor=#E2E8F0;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="65" y="1130" width="1490" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LANE 7: QUICK TOOL REFERENCE CARDS ==================== -->
+        <mxCell id="zone_ref" value="&lt;b&gt;7. QUICK TOOL-BY-TOOL CHEAT SHEET (KAHA KONSA TOOL USE HUA HAI &amp;amp; KYA KAAM HAI)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F172A;strokeColor=#64748B;strokeWidth=2;fontColor=#E2E8F0;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1270" width="2520" height="390" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ref1" value="&lt;b style=&quot;color:#38BDF8;font-size:12px&quot;&gt;Mobile &amp;amp; Web (app/ &amp;amp; web/)&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• &lt;b&gt;Flutter + Dart 3:&lt;/b&gt; Main Android UI (7 tabs)&lt;br&gt;• &lt;b&gt;Kotlin AlarmManager:&lt;/b&gt; Departure pre-alerts&lt;br&gt;• &lt;b&gt;mobile_scanner + qr_flutter:&lt;/b&gt; Scan &amp;amp; share QR&lt;br&gt;• &lt;b&gt;flutter_tts + speech_to_text:&lt;/b&gt; Voice assistant&lt;br&gt;• &lt;b&gt;url_launcher:&lt;/b&gt; &lt;code&gt;upi://pay&lt;/code&gt;, &lt;code&gt;wa.me&lt;/code&gt;, Maps, YT&lt;br&gt;• &lt;b&gt;Next.js 16 + React 19 + Tailwind v4:&lt;/b&gt; Web UI shell&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#38BDF8;fontColor=#F8FAFC;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="65" y="1320" width="475" height="315" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ref2" value="&lt;b style=&quot;color:#34D399;font-size:12px&quot;&gt;Backend, Auth &amp;amp; OTP (backend/)&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• &lt;b&gt;Node.js v24 + TypeScript + tsx:&lt;/b&gt; Server runtime&lt;br&gt;• &lt;b&gt;Express 5 + CORS + Zod:&lt;/b&gt; 9 REST route modules&lt;br&gt;• &lt;b&gt;JWT + RBAC:&lt;/b&gt; Organizer / Member / Guest auth&lt;br&gt;• &lt;b&gt;Nodemailer (Gmail / SMTP):&lt;/b&gt; Sends 6-digit OTPs&lt;br&gt;• &lt;b&gt;Greedy Min-Cashflow (DSA):&lt;/b&gt; Min N-1 UPI splits&lt;br&gt;• &lt;b&gt;Railway (railway.json):&lt;/b&gt; Production cloud hosting&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#10B981;fontColor=#F8FAFC;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="565" y="1320" width="475" height="315" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ref3" value="&lt;b style=&quot;color:#C084FC;font-size:12px&quot;&gt;7 AI Models &amp;amp; Custom MCP&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• &lt;b&gt;gemini-embedding-001:&lt;/b&gt; 768-dim RAG vectors&lt;br&gt;• &lt;b&gt;gemini-3.5-flash-lite / 3.5-flash / flash-latest:&lt;/b&gt; Primary chat cascade (&lt;code&gt;GEMINI_API_KEY&lt;/code&gt;)&lt;br&gt;• &lt;b&gt;llama-3.3-70b / llama-3.1-8b-instant:&lt;/b&gt; Groq chat &amp;amp; voice LLM (&lt;code&gt;GROQ_API_KEY&lt;/code&gt;)&lt;br&gt;• &lt;b&gt;gpt-4o-mini:&lt;/b&gt; OpenAI fallback (&lt;code&gt;OPENAI_API_KEY&lt;/code&gt;)&lt;br&gt;• &lt;b&gt;@modelcontextprotocol/sdk:&lt;/b&gt; 6 MCP trip tools&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#A855F7;fontColor=#F8FAFC;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="1065" y="1320" width="475" height="315" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ref4" value="&lt;b style=&quot;color:#FBBF24;font-size:12px&quot;&gt;n8n, OpenClaw &amp;amp; WhatsApp&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• &lt;b&gt;n8n Cloud:&lt;/b&gt; 3 workflows (Disruption, Meta WA, Evo WA)&lt;br&gt;• &lt;b&gt;OpenClaw Agent:&lt;/b&gt; Cybercrime scam intel + weather probe&lt;br&gt;• &lt;b&gt;Docker Compose + Evolution API v2.3.7:&lt;/b&gt; Self-hosted WA&lt;br&gt;• &lt;b&gt;Postgres 15 + Redis Alpine:&lt;/b&gt; Evolution session store&lt;br&gt;• &lt;b&gt;Nominatim + Wikipedia REST:&lt;/b&gt; Live POI/hotel lookups&lt;br&gt;• &lt;b&gt;Discord Webhook + ErrorTrigger:&lt;/b&gt; Alerts &amp;amp; crash recovery&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#F59E0B;fontColor=#F8FAFC;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="1565" y="1320" width="475" height="315" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ref5" value="&lt;b style=&quot;color:#F472B6;font-size:12px&quot;&gt;Voice, Tickets, Weather &amp;amp; DB&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#CBD5E1&quot;&gt;• &lt;b&gt;Bolna AI + Twilio Voice:&lt;/b&gt; SIM-first AI calls + In-App fallback&lt;br&gt;• &lt;b&gt;Open-Meteo API:&lt;/b&gt; Real-time WMO weather &amp;amp; storm shield&lt;br&gt;• &lt;b&gt;AviationStack + RapidAPI IRCTC:&lt;/b&gt; Live flight/train PNR&lt;br&gt;• &lt;b&gt;Supabase Postgres + pgvector:&lt;/b&gt; 14 tables + vector search&lt;br&gt;• &lt;b&gt;SQLite WAL:&lt;/b&gt; Automatic offline DB fallback&lt;br&gt;• &lt;b&gt;Node Test + Flutter Test:&lt;/b&gt; 10 automated test suites&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E293B;strokeColor=#EC4899;fontColor=#F8FAFC;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="2065" y="1320" width="470" height="315" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== CLEAN CORRIDOR ARROWS ==================== -->
+        <!-- 1. User -> Flutter -->
+        <mxCell id="e_u_c1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#38BDF8;strokeWidth=2;" edge="1" parent="1" source="u1" target="c1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 2. User -> Evolution WhatsApp (routed cleanly on track x=1618) -->
+        <mxCell id="e_u_evo" value="WhatsApp Chat" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#2DD4BF;strokeWidth=2;fontSize=10;fontColor=#2DD4BF;labelBackgroundColor=#0B1120;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="u1" target="evo_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="554" y="185" />
+              <mxPoint x="554" y="94" />
+              <mxPoint x="1618" y="94" />
+              <mxPoint x="1618" y="885" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 3. Flutter -> OTP Step 1 -->
+        <mxCell id="e_c1_otp" value="Register / Reset" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#34D399;strokeWidth=2;fontSize=10;fontColor=#34D399;labelBackgroundColor=#0B1120;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c1" target="otp1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="564" y="301" />
+              <mxPoint x="564" y="212" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 4. OTP Step 1 -> 2 -> 3 -> 4 -->
+        <mxCell id="e_otp12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#10B981;strokeWidth=2;" edge="1" parent="1" source="otp1" target="otp2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_otp23" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#10B981;strokeWidth=2;" edge="1" parent="1" source="otp2" target="otp3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_otp34" value="6-Digit Email" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#10B981;strokeWidth=2;fontSize=10;fontColor=#34D399;labelBackgroundColor=#0F172A;" edge="1" parent="1" source="otp3" target="otp4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 5. Flutter -> Core Backend -->
+        <mxCell id="e_c1_be" value="HTTPS REST + JWT" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#38BDF8;strokeWidth=2;fontSize=10;fontColor=#38BDF8;labelBackgroundColor=#0B1120;exitX=1;exitY=0.55;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c1" target="b1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="572" y="369" />
+              <mxPoint x="572" y="558" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 6. Flutter -> n8n Webhook (dedicated track x=580, y=891, x=1607) -->
+        <mxCell id="e_c1_n8n" value="n8n Webhook" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#F59E0B;strokeWidth=2;fontSize=10;fontColor=#FBBF24;labelBackgroundColor=#0B1120;exitX=1;exitY=0.8;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c1" target="n8n_wh">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="580" y="425" />
+              <mxPoint x="580" y="891" />
+              <mxPoint x="1607" y="891" />
+              <mxPoint x="1607" y="725" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 7. Backend -> AI / RAG Router (dedicated track x=1596) -->
+        <mxCell id="e_be_ai" value="LLM &amp; RAG Calls" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#C084FC;strokeWidth=2;fontSize=10;fontColor=#C084FC;labelBackgroundColor=#0B1120;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="zone_backend" target="ai_in">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1596" y="578" />
+              <mxPoint x="1596" y="200" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 8. AI Cascade Arrows inside Lane 4 -->
+        <mxCell id="e_ai_emb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#A855F7;strokeWidth=2;" edge="1" parent="1" source="ai_in" target="m_embed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_emb_hash" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#64748B;strokeWidth=2;dashed=1;" edge="1" parent="1" source="m_embed" target="m_hash">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ai_m1" value="1st" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#C084FC;strokeWidth=2;fontSize=10;fontColor=#E879F9;labelBackgroundColor=#0F172A;" edge="1" parent="1" source="ai_in" target="m1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_m1_m2" value="fallback" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#C084FC;strokeWidth=1.5;dashed=1;fontSize=9;fontColor=#CBD5E1;labelBackgroundColor=#0F172A;" edge="1" parent="1" source="m1" target="m2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_m2_m3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#C084FC;strokeWidth=1.5;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="m2" target="m3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2395" y="258" />
+              <mxPoint x="2090" y="258" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_m3_m4" value="Groq" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#F59E0B;strokeWidth=1.5;dashed=1;fontSize=9;fontColor=#FBBF24;labelBackgroundColor=#0F172A;" edge="1" parent="1" source="m3" target="m4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_m4_m6" value="OpenAI" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#10B981;strokeWidth=1.5;dashed=1;fontSize=9;fontColor=#34D399;labelBackgroundColor=#0F172A;" edge="1" parent="1" source="m4" target="m6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 9. n8n Pipeline Arrows inside Lane 5 -->
+        <mxCell id="e_n12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;" edge="1" parent="1" source="n8n_wh" target="n8n_cls">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_n23" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;" edge="1" parent="1" source="n8n_cls" target="n8n_if">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_n34" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;" edge="1" parent="1" source="n8n_if" target="n8n_out">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 10. Evolution <-> n8n & Docker DB -->
+        <mxCell id="e_evo_n8n" value="WA Relay" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#14B8A6;strokeWidth=2;startArrow=classic;endArrow=classic;fontSize=10;fontColor=#2DD4BF;labelBackgroundColor=#0F172A;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="evo_api" target="n8n_wh">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_evo_db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#14B8A6;strokeWidth=2;" edge="1" parent="1" source="evo_api" target="evo_db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 11. n8n -> OpenClaw & Outbound Comms -->
+        <mxCell id="e_n8n_oc" value="Probe" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#F59E0B;strokeWidth=2;fontSize=10;fontColor=#FBBF24;labelBackgroundColor=#0F172A;" edge="1" parent="1" source="n8n_if" target="oc_agent">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_oc_comms" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#F59E0B;strokeWidth=1.5;dashed=1;" edge="1" parent="1" source="oc_agent" target="ext_comms">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 12. OpenClaw / n8n -> Backend Webhooks/MCP (cleanly via y=795, x=1596) -->
+        <mxCell id="e_oc_be" value="MCP / Scam Ingest &amp; n8n Alerts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#F59E0B;strokeWidth=2;fontSize=10;fontColor=#FBBF24;labelBackgroundColor=#0B1120;exitX=0;exitY=0.2;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="oc_agent" target="b6">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2098" y="843" />
+              <mxPoint x="2098" y="795" />
+              <mxPoint x="1596" y="795" />
+              <mxPoint x="1596" y="758" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 13. Backend -> Supabase & SQLite (dedicated track y=878) -->
+        <mxCell id="e_be_supa" value="SQL + pgvector (768-dim)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#06B6D4;strokeWidth=2;fontSize=10;fontColor=#22D3EE;labelBackgroundColor=#0B1120;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="zone_backend" target="db_supa">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="788" y="878" />
+              <mxPoint x="325" y="878" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_be_sql" value="Fallback DB" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#06B6D4;strokeWidth=2;dashed=1;fontSize=10;fontColor=#22D3EE;labelBackgroundColor=#0B1120;exitX=0.45;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="zone_backend" target="db_sql">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1036" y="878" />
+              <mxPoint x="830" y="878" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

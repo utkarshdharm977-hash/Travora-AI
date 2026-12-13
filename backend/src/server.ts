@@ -1,8 +1,9 @@
-import 'dotenv/config';
+import { Sentry } from './instrument.ts';
 import { createApp } from './app.ts';
 
 process.on('unhandledRejection', (reason) => {
   console.error('[Travora Unhandled Rejection]', reason);
+  Sentry.captureException(reason);
 });
 
 const port = Number.parseInt(process.env.PORT ?? '8000', 10);

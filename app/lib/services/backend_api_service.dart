@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:tripcraft_ai/models/trip_models.dart';
 import 'package:tripcraft_ai/services/scam_rag_engine.dart';
@@ -122,6 +120,7 @@ class GroupJoinBackendResult {
 /// When no backend URL is configured, every method returns cleanly so offline mode works seamlessly.
 class BackendApiService {
   static const String envBackendUrl = String.fromEnvironment('BACKEND_URL', defaultValue: '');
+  static const String defaultProductionUrl = 'https://travora-ai-production.up.railway.app';
 
   static String _baseUrl = envBackendUrl.trim();
   static String? _authToken;
@@ -136,11 +135,7 @@ class BackendApiService {
 
   static void configureDefaultIfUnset() {
     if (_baseUrl.isNotEmpty) return;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      _baseUrl = 'http://10.0.2.2:8000';
-    } else {
-      _baseUrl = 'http://localhost:8000';
-    }
+    _baseUrl = defaultProductionUrl;
   }
 
   static void clearSession() {
