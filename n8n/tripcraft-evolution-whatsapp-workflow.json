@@ -1,0 +1,765 @@
+{
+  "name": "TripCraft AI - Evolution Docker Unlimited WhatsApp Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tripcraft-event",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-trip-webhook",
+      "name": "Trip Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        140,
+        280
+      ],
+      "webhookId": "tripcraft-event-hook"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tripcraft-whatsapp-in",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-whatsapp-in-webhook",
+      "name": "WhatsApp Incoming Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        140,
+        480
+      ],
+      "webhookId": "tripcraft-whatsapp-in-post"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === QUICK CONFIG (Bas apna Railway URL & Key yahan rakho) ===\nconst EVOLUTION_BASE_URL = 'https://evolution-api-production-8874b047.up.railway.app';\nconst EVOLUTION_INSTANCE = 'tripcraft';\nconst EVOLUTION_API_KEY = '1d5e53035a1f44bdfe9d13d211e7198201873238235b4044b4b96d50881cd338';\nconst DEFAULT_WHATSAPP_TO = '918087412366';\nconst ADMIN_WHATSAPP_TO = '918087412366';\n\nconst input = $input.first().json;\nconst raw = (input && input.body && typeof input.body === 'object') ? input.body : (input || {});\n\n// 1. Detect if payload is from Evolution API (messages.upsert)\nconst evoEvent = String(raw.event || '').toLowerCase();\nconst isEvoWebhook = Boolean(evoEvent.includes('messages') || raw.data?.key?.remoteJid);\n\nlet staticStore = {};\ntry {\n  staticStore = $getWorkflowStaticData('global');\n  staticStore.lastCityByPhone = staticStore.lastCityByPhone || {};\n  staticStore.registeredPhones = staticStore.registeredPhones || {};\n} catch (e) {}\n\nlet isSelfChat = false;\nif (isEvoWebhook) {\n  const key = raw.data?.key || {};\n  const remoteJid = String(key.remoteJid || '');\n  const fromMe = Boolean(key.fromMe);\n  const isGroup = remoteJid.endsWith('@g.us');\n  const incomingText = String(\n    raw.data?.message?.conversation ||\n    raw.data?.message?.extendedTextMessage?.text ||\n    raw.data?.message?.imageMessage?.caption ||\n    ''\n  ).trim();\n\n  const senderNum = String(raw.sender || '').split('@')[0];\n  const remoteNum = remoteJid.split('@')[0];\n  isSelfChat = Boolean(senderNum && remoteNum && senderNum === remoteNum);\n  const isBotMessage = /TripCraft|Still exploring|Hotels & Stays|Top Places within|Place Spotlight|Food & Cafes|Weather & Backup|Smart Packing|Budget & Split|Auto Error Support/i.test(incomingText);\n  const ignoreFromMe = fromMe && (!isSelfChat || isBotMessage);\n\n  if (ignoreFromMe || isGroup || !incomingText || evoEvent === 'messages.update') {\n    return [{\n      json: {\n        skip_send: true,\n        source: 'evolution_ignored_event',\n        reason: isBotMessage ? 'bot_echo' : (ignoreFromMe ? 'from_me' : (isGroup ? 'group_chat' : 'non_text_or_status')),\n        checked_at: new Date().toISOString()\n      }\n    }];\n  }\n}\n\nconst evoPhone = isEvoWebhook ? String(raw.data?.key?.remoteJid || '').split('@')[0] : '';\nconst evoTextRaw = isEvoWebhook\n  ? String(raw.data?.message?.conversation || raw.data?.message?.extendedTextMessage?.text || '').trim()\n  : '';\nconst hasExplicitPrefix = /^(\\/trip|tripcraft)\\b/i.test(evoTextRaw);\nconst evoText = evoTextRaw.replace(/^(\\/trip|tripcraft)\\s*[:\\-]?\\s*/i, '').trim();\n\n// 2. Normalize fields\nconst source = isEvoWebhook ? 'whatsapp_reply' : 'app_webhook';\nconst tripId = String(raw.trip_id || `TRIP-${Date.now()}`);\nconst rawQuery = String(raw.query || raw.message || evoText || '').trim();\nconst rawDestination = String(raw.destination || '').trim();\nconst rawPlaceName = String(raw.place_name || raw.spot_title || '').trim();\nconst rawPlaceLocation = String(raw.place_location || '').trim();\nconst rawInsiderTip = String(raw.insider_tip || '').trim();\nconst rawEventType = String(raw.event_type || '').toUpperCase().trim();\nconst weatherCondition = String(raw.weather_condition || 'CLEAR').toUpperCase();\nconst days = Number(raw.days || 3);\nconst dayNumber = Number(raw.day_number || 2);\nconst budget = Number(raw.budget || 18000);\nconst vibe = String(raw.vibe || 'Chill & Explore');\nconst groupSize = Number(raw.group_size || 4);\nconst totalSpent = Number(raw.total_spent || 0);\n\nlet cleanPhone = String(raw.whatsapp_phone || raw.phone || evoPhone || DEFAULT_WHATSAPP_TO).replace(/[^0-9]/g, '');\nif (cleanPhone.length === 10) cleanPhone = `91${cleanPhone}`;\n\nif (!isEvoWebhook && cleanPhone.length >= 11) {\n  staticStore.registeredPhones = staticStore.registeredPhones || {};\n  staticStore.registeredPhones[cleanPhone] = true;\n}\n\n// Guard against replying to personal chats (Papa, Mom, Friends) on WhatsApp!\nif (isEvoWebhook && !isSelfChat) {\n  const isRegisteredUser = Boolean(staticStore.registeredPhones && staticStore.registeredPhones[cleanPhone]);\n  const isTravelIntent = /\\b(hotel|hotels|stay|resort|near|nearby|around|within|km|kms|food|restaurant|cafe|scam|weather|rain|pack|packing|budget|split|upi|error:|bug:|goa|ujjain|manali|jaipur|ladakh|kerala|rishikesh|udaipur)\\b/i.test(rawQuery);\n  if (!hasExplicitPrefix && (!isRegisteredUser || !isTravelIntent)) {\n    return [{\n      json: {\n        skip_send: true,\n        source: 'evolution_ignored_event',\n        reason: isRegisteredUser ? 'non_travel_personal_message' : 'personal_chat_ignored',\n        checked_at: new Date().toISOString()\n      }\n    }];\n  }\n}\n\nif (isEvoWebhook && isSelfChat) {\n  const isSelfTravelOrHelp = hasExplicitPrefix || /\\b(hotel|hotels|stay|resort|near|nearby|around|within|km|kms|food|restaurant|cafe|scam|weather|rain|pack|packing|budget|split|upi|error|help|menu|goa|ujjain|manali|jaipur|ladakh|kerala|rishikesh|udaipur)\\b/i.test(rawQuery);\n  if (!isSelfTravelOrHelp) {\n    return [{\n      json: {\n        skip_send: true,\n        source: 'evolution_ignored_event',\n        reason: 'self_non_travel_note',\n        checked_at: new Date().toISOString()\n      }\n    }];\n  }\n}\n\nconst baseUrl = String(raw.evolution_base_url || EVOLUTION_BASE_URL).replace(/\\/+$/, '');\nconst instanceName = String(raw.evolution_instance || EVOLUTION_INSTANCE).trim();\nconst apiKey = String(raw.evolution_api_key || EVOLUTION_API_KEY).trim();\n\n// 3. Curated TripCraft Knowledge Base\nconst catalog = {\n  goa: {\n    name: 'Goa, India',\n    weather: '29°C · Coastal Breeze',\n    picks: ['Day 1: Fort Aguada & Candolim Sunset', 'Day 2: Fontainhas Heritage Walk & Local Cafe', 'Day 3: Dudhsagar Trail / Spice Plantation'],\n    indoor: 'Fontainhas Art Galleries & Panjim Heritage Cafes',\n    hotels: ['Taj Fort Aguada / Candolim Beach Resorts (North Goa)', 'Zostel / Hosteller Anjuna (Budget)', 'Panjim Fontainhas Boutique Heritage Stays'],\n    nearby30km: ['Chapora Fort (19 km)', 'Old Goa Basilica of Bom Jesus (10 km)', 'Reis Magos Fort (7 km)', 'Divar Island Ferry Point (12 km)'],\n    suggestions: ['North Goa mein scooter rent karke sunset ke liye Chapora Fort jao.', 'South Goa calm vibe ke liye Palolem/Agonda ek din zaroor add karo.'],\n    scam: 'Scooter rent karne se pehle 360° scratch video banao aur original ID jama mat karo.',\n    pack: 'Sunscreen SPF 50, Waterproof Pouch, Flip-flops'\n  },\n  ujjain: {\n    name: 'Ujjain, Madhya Pradesh',\n    weather: '25°C · Spiritual Heritage',\n    picks: ['Day 1: Mahakaleshwar Temple & Mahakal Lok Corridor', 'Day 2: Ram Ghat Shipra Aarti & Kal Bhairav', 'Day 3: Sandipani Ashram & Local Sarafa Food'],\n    indoor: 'Mahakal Lok Museum Gallery & Temple Heritage Complex',\n    hotels: ['Anjushree Hotel (Nanakheda, ~4 km)', 'Hotel Imperial / Rai Guest House (Freeganj, ~2.5 km)', 'MP Tourism Shipra Residency & Mahakal Corridor Stays (~1 km)'],\n    nearby30km: ['Kaladeh Palace & Shipra Island (8 km)', 'Mangalnath Temple (5 km)', 'Gomti Kund & Sandipani Ashram (4 km)', 'Chintaman Ganesh Temple (7 km)', 'Dewas Mata Tekri (36 km)'],\n    suggestions: ['Subah Bhasma Aarti ke liye Mahakal Temple ke paas (Freeganj/Corridor) hotel lena best hai.', 'Evening mein Mahakal Lok light show + Ram Ghat aarti zaroor dekho, aur Tower Chowk par poha-jalebi try karo.'],\n    scam: 'VIP darshan ke fake touts se bacho; sirf official Mahakal app/counter use karo.',\n    pack: 'Modest Ethnic Wear, Slip-On Footwear, Water Bottle'\n  },\n  manali: {\n    name: 'Manali, Himachal',\n    weather: '11°C · Crisp Mountain Sun',\n    picks: ['Day 1: Hadimba Devi Temple & Old Manali Cafes', 'Day 2: Solang Valley & Atal Tunnel Viewpoint', 'Day 3: Vashisht Hot Springs & Jogini Waterfall'],\n    indoor: 'Himalayan Museum & Old Manali Artisan Cafe Hop',\n    hotels: ['Old Manali Cedar Chalets & Boutique Cafes (~2 km)', 'Mall Road / Aleo Family Hotels', 'Solang Valley Snow View Cottages (~13 km)'],\n    nearby30km: ['Solang Valley (13 km)', 'Naggar Castle & Roerich Art Gallery (21 km)', 'Atal Tunnel South Portal (26 km)', 'Vashisht Hot Springs (4 km)'],\n    suggestions: ['Peaceful cafes ke liye Mall Road ki jagah Old Manali mein stay lo.', 'Rohtang/Atal Tunnel ke liye subah 7 baje nikalna taaki traffic jam na mile.'],\n    scam: 'Solang adventure rides ke liye sirf registered union counter se ticket lo.',\n    pack: 'Thermal Layer, Grippy Trek Shoes, Lip Balm'\n  },\n  jaipur: {\n    name: 'Jaipur, Rajasthan',\n    weather: '27°C · Royal Heritage Sun',\n    picks: ['Day 1: Amer Fort & Panna Meena Stepwell', 'Day 2: Hawa Mahal, City Palace & Bapu Bazaar', 'Day 3: Nahargarh Sunset & Chokhi Dhani'],\n    indoor: 'Albert Hall Museum & Johari Heritage Haveli Dining',\n    hotels: ['MI Road / C-Scheme Boutique Hotels (~3 km)', 'Bani Park Heritage Havelis', 'Amer Road View Resorts (~8 km)'],\n    nearby30km: ['Amer Fort & Maota Lake (11 km)', 'Nahargarh Fort Sunset Point (15 km)', 'Jaigarh Fort (13 km)', 'Galta Ji Monkey Temple (10 km)', 'Chokhi Dhani Village (20 km)'],\n    suggestions: ['Sunset ke liye Nahargarh Fort best hai; Amer Fort subah 8 baje jaana bheed se bachne ke liye.', 'Bapu Bazaar mein bargaining zaroor karo aur Rawat Kachori try karna.'],\n    scam: 'Fake gem/handicraft guide commission shops se bacho; fixed-rate govt emporium prefer karo.',\n    pack: 'Cotton Layers, Sunglasses, Power Bank'\n  },\n  ladakh: {\n    name: 'Ladakh, India',\n    weather: '6°C · High-Altitude Clear Sky',\n    picks: ['Day 1: Acclimatization + Leh Market & Shanti Stupa', 'Day 2: Nubra Valley via Khardung La', 'Day 3: Pangong Lake Scenic Drive'],\n    indoor: 'Hall of Fame Museum & Leh Tibetan Kitchen',\n    hotels: ['Changspa Road Boutique Stays (Leh)', 'Upper Tukcha Heritage Hotels', 'Hunder / Diskit Desert Camps'],\n    nearby30km: ['Shanti Stupa (4 km)', 'Hall of Fame Museum (5 km)', 'Magnetic Hill (27 km)', 'Sangam Confluence Indus-Zanskar (34 km)', 'Thiksey Monastery (19 km)'],\n    suggestions: ['Pehle 24 ghante sirf Leh mein rest karke acclimatize karo, tabhi high passes jao.', 'Postpaid Jio/Airtel SIM rakhna kyunki prepaid Ladakh mein nahi chalta.'],\n    scam: 'Inner Line Permit aur oxygen cylinder rental official Leh counter se hi verify karo.',\n    pack: 'Diamox (doctor advice), Heavy Jacket, UV Sunglasses'\n  },\n  kerala: {\n    name: 'Kerala, India',\n    weather: '28°C · Tropical Backwaters',\n    picks: ['Day 1: Fort Kochi Chinese Nets & Spice Street', 'Day 2: Munnar Tea Estates & Eravikulam', 'Day 3: Alleppey Houseboat Backwater Cruise'],\n    indoor: 'Kochi Folklore Museum & Ayurvedic Spa Session',\n    hotels: ['Fort Kochi Heritage Homestays', 'Munnar Tea Estate Resorts', 'Alleppey Backwater Houseboats'],\n    nearby30km: ['Fort Kochi & Jew Town (12 km)', 'Cherai Beach (26 km)', 'Vypin Island Light House (15 km)', 'Kumbalangi Model Fishing Village (16 km)'],\n    suggestions: ['Munnar + Alleppey combo ke liye minimum 4 days plan karo.', 'Houseboat booking karte waqt AC timing aur meal menu pehle confirm kar lena.'],\n    scam: 'Houseboat booking karte waqt AC hours aur meal inclusions written mein lo.',\n    pack: 'Light Cotton Wear, Mosquito Repellent, Umbrella'\n  },\n  rishikesh: {\n    name: 'Rishikesh, Uttarakhand',\n    weather: '22°C · Ganga Valley Breeze',\n    picks: ['Day 1: Laxman Jhula & Triveni Ghat Ganga Aarti', 'Day 2: Shivpuri River Rafting & Beatles Ashram', 'Day 3: Neer Garh Waterfall & Riverside Cafes'],\n    indoor: 'Parmarth Niketan Yoga Hall & Riverside Acoustic Cafes',\n    hotels: ['Tapovan Riverside Stays & Hostels (~2 km)', 'Laxman Jhula Yoga Retreats', 'Shivpuri Rafting Camps (~16 km)'],\n    nearby30km: ['Neer Garh Waterfall (7 km)', 'Shivpuri Rafting Point (16 km)', 'Vashistha Gufa (22 km)', 'Haridwar Har Ki Pauri (24 km)'],\n    suggestions: ['Tapovan area stay ke liye best hai — cafes, waterfalls aur rafting pickup sab paas milte hain.', 'Evening Ganga Aarti ke liye Parmarth Niketan ya Triveni Ghat 5:30 PM tak pahunch jao.'],\n    scam: 'Rafting bookings mein certified life-jacket aur grade-wise stretch confirm karo.',\n    pack: 'Quick-Dry Shorts, Water Shoes, Dry Bag'\n  },\n  udaipur: {\n    name: 'Udaipur, Rajasthan',\n    weather: '26°C · Lake City Breeze',\n    picks: ['Day 1: City Palace & Lake Pichola Boat Ride', 'Day 2: Sajjangarh Monsoon Palace Sunset', 'Day 3: Fateh Sagar & Old City Haveli Cafes'],\n    indoor: 'Bagore Ki Haveli Folk Show & Vintage Car Museum',\n    hotels: ['Lal Ghat / Gangaur Ghat Lake-View Havelis', 'Fateh Sagar Boutique Resorts', 'Ambamata Stay Area'],\n    nearby30km: ['Sajjangarh Monsoon Palace (9 km)', 'Badi Lake / Bahubali Hills (13 km)', 'Eklingji Temple (22 km)', 'Shilpgram Craft Village (6 km)'],\n    suggestions: ['Bahubali Hills (Badi Lake) sunrise/sunset view miss mat karna!', 'Bagore Ki Haveli ka 7 PM Dharohar folk dance show ticket 6 PM se pehle le lena.'],\n    scam: 'Auto rides ke liye pehle fare fix karo ya metered app use karo.',\n    pack: 'Walking Shoes, Light Jacket, Camera Strap'\n  }\n};\n\n// 4. Smart Intent, Place, Memory & Radius Extraction\nlet lastSavedCity = '';\ntry {\n  const store = $getWorkflowStaticData('global');\n  store.lastCityByPhone = store.lastCityByPhone || {};\n  lastSavedCity = store.lastCityByPhone[cleanPhone] || '';\n} catch (e) {}\n\nconst combinedInputText = `${rawDestination} ${rawPlaceName} ${rawPlaceLocation} ${rawQuery}`.toLowerCase();\nlet matchedKey = Object.keys(catalog).find((k) => combinedInputText.includes(k));\n\n// Extract explicit place from phrases like \"hotel near Ujjain\", \"30 km of Indore\", \"places around Goa\"\nlet extractedPlace = '';\nconst placeMatch = rawQuery.match(/(?:near|around|in|at|of|from|ke paas|paas|mein)\\s+([a-zA-Z][a-zA-Z\\s]{1,30}?)(?:\\s+(?:within|under|ke|mein|ka|ki|for|with|and|\\?|$)|$)/i);\nif (placeMatch && placeMatch[1]) {\n  extractedPlace = placeMatch[1].replace(/\\b(any|best|good|top|cheap|budget|km|places|hotel|hotels|restaurant|food|stay)\\b/gi, '').trim();\n}\n\nconst destination = rawDestination || (extractedPlace ? extractedPlace : (matchedKey ? catalog[matchedKey].name : lastSavedCity));\nif (!matchedKey && destination) {\n  matchedKey = Object.keys(catalog).find((k) => destination.toLowerCase().includes(k));\n}\nconst searchPlace = rawPlaceName || extractedPlace || destination || 'Goa, India';\n\ntry {\n  if (destination) {\n    const store = $getWorkflowStaticData('global');\n    store.lastCityByPhone = store.lastCityByPhone || {};\n    store.lastCityByPhone[cleanPhone] = destination;\n  }\n} catch (e) {}\n\nconst radiusMatch = rawQuery.match(/(\\d+)\\s*(?:km|kms|kilometer|kilometres)/i);\nconst radiusKm = Math.min(Math.max(Number(radiusMatch ? radiusMatch[1] : 30), 2), 100);\n\nlet eventType = rawEventType;\nif (!eventType) {\n  if (raw.error_message || raw.error_code || /\\b(error|bug|fail|crash|issue|problem|not working|stuck)\\b/i.test(rawQuery)) {\n    eventType = 'REPORT_ERROR';\n  } else if (rawQuery) {\n    eventType = 'USER_QUERY';\n  } else {\n    eventType = 'DESTINATION_SEARCH';\n  }\n}\n\nconst wantsHotels = /\\b(hotel|hotels|stay|stays|room|rooms|resort|resorts|hostel|lodge|dharamshala|homestay|rukne)\\b/i.test(rawQuery);\nconst wantsFood = /\\b(food|eat|restaurant|restaurants|cafe|cafes|dhaba|khana|breakfast|dinner|lunch)\\b/i.test(rawQuery);\nconst wantsNearby = /\\b(near|nearby|around|within|km|kms|paas|andar|visit|spot|spots|places|ghoomne|dekhe)\\b/i.test(rawQuery);\nconst wantsScam = /\\b(scam|fraud|safe|safety|cheat|police|emergency)\\b/i.test(rawQuery);\nconst wantsWeather = /\\b(weather|rain|storm|barish|mausam|forecast)\\b/i.test(rawQuery);\nconst wantsPacking = /\\b(pack|packing|bag|clothes|kapde|checklist|carry)\\b/i.test(rawQuery);\nconst wantsBudget = /\\b(budget|cost|price|split|upi|kitna|paisa)\\b/i.test(rawQuery);\nconst isHelpMenu = /^(hi|hello|hey|help|menu|start)\\b/i.test(rawQuery.trim());\n\n// Build live Nominatim POI search query\nlet poiSearchTerm = `tourist attraction in ${searchPlace}`;\nif (wantsHotels) poiSearchTerm = `hotel in ${searchPlace}`;\nelse if (wantsFood) poiSearchTerm = `restaurant in ${searchPlace}`;\n\n// Validation check\nlet hasInputError = false;\nlet errorCode = null;\nlet errorMessage = null;\nlet recoverySteps = [];\n\nif ((eventType === 'DESTINATION_SEARCH' || eventType === 'PLACE_VIEWED') && !destination && !rawPlaceName) {\n  hasInputError = true;\n  errorCode = 'MISSING_DESTINATION';\n  errorMessage = 'Destination missing hai! Kripya city ya place name bhejein (e.g., Goa, Ujjain, Manali).';\n  recoverySteps = ['Pass \"destination\": \"Ujjain\" in JSON body'];\n} else if (eventType === 'USER_QUERY' && !rawQuery) {\n  hasInputError = true;\n  errorCode = 'EMPTY_QUERY';\n  errorMessage = 'Aapka sawal empty hai. Example: \"any hotel near Ujjain\" ya \"places within 30 km of Goa\".';\n  recoverySteps = ['Pass \"query\" in JSON body'];\n} else if (cleanPhone.length < 11) {\n  hasInputError = true;\n  errorCode = 'INVALID_WHATSAPP_PHONE';\n  errorMessage = 'Valid mobile number (10-digit ya 91XXXXXXXXXX) missing hai.';\n  recoverySteps = ['Send 10-digit mobile number or 91XXXXXXXXXX'];\n}\n\nconst activeDest = destination || 'Goa, India';\nconst info = matchedKey ? catalog[matchedKey] : {\n  name: activeDest,\n  weather: '24°C · Pleasant Travel Weather',\n  picks: [`Day 1: ${activeDest} Heritage & Old Town Walk`, `Day 2: Top Local Viewpoints & Food Trail`, `Day 3: Hidden Gems & Sunset Market`],\n  indoor: `${activeDest} City Museum & Top Rated Local Cafes`,\n  hotels: [`Central Market / Railway Station Hotels in ${activeDest}`, `Boutique Homestays & Resorts near ${activeDest}`],\n  nearby30km: [`Top viewpoints & heritage sites within ${radiusKm} km of ${activeDest}`],\n  suggestions: [`Subah jaldi explore shuru karo bheed se bachne ke liye aur local markets evening mein cover karo.`, `TripCraft App ke Scam-Shield & Split tab zaroor use karna!`],\n  scam: 'Prepaid cab/auto counters use karo aur online QR bookings sirf verified portals par karo.',\n  pack: 'ID Proof, Power Bank, Compact Rain Jacket'\n};\n\n// 5. Risk Classification\nlet riskLevel = 'LOW';\nlet riskScore = 18;\nlet requiresReplan = false;\nif (/STORM|HEAVY_RAIN|LANDSLIDE|CYCLONE|FLOOD/i.test(weatherCondition)) {\n  riskLevel = 'CRITICAL';\n  riskScore = 92;\n  requiresReplan = true;\n} else if (/RAIN|FOG|HEATWAVE|CROWD_ALERT/i.test(weatherCondition)) {\n  riskLevel = 'HIGH';\n  riskScore = 74;\n  requiresReplan = true;\n}\n\n// Fallback message for non-lookup events (error/settlement/sos)\nlet fallbackErrorMsg = '';\nif (hasInputError) {\n  fallbackErrorMsg = [\n    `⚠️ *TripCraft AI · Input Help (${errorCode})*`,\n    errorMessage,\n    ``,\n    `💡 *Try asking:*`,\n    `• \"Ujjain\" / \"Goa\" (Place Brief)`,\n    `• \"Any hotel near Ujjain\"`,\n    `• \"Places within 30 km of Jaipur\"`,\n    `• \"Error: payment failed\"`\n  ].join('\\n');\n}\n\nreturn [{\n  json: {\n    skip_send: false,\n    source,\n    trip_id: tripId,\n    user_name: String(raw.user_name || '').trim(),\n    destination: activeDest,\n    search_place: searchPlace,\n    place_name: rawPlaceName,\n    place_location: rawPlaceLocation,\n    insider_tip: rawInsiderTip,\n    event_type: eventType,\n    query: rawQuery,\n    radius_km: radiusKm,\n    wants_hotels: wantsHotels,\n    wants_food: wantsFood,\n    wants_nearby: wantsNearby,\n    wants_scam: wantsScam,\n    wants_weather: wantsWeather,\n    wants_packing: wantsPacking,\n    wants_budget: wantsBudget,\n    is_help_menu: isHelpMenu,\n    poi_search_term: poiSearchTerm,\n    weather_condition: weatherCondition,\n    days,\n    day_number: dayNumber,\n    budget,\n    vibe,\n    group_size: groupSize,\n    total_spent: totalSpent,\n    risk_level: riskLevel,\n    risk_score: riskScore,\n    requires_replan: requiresReplan,\n    has_input_error: hasInputError,\n    error_code: errorCode,\n    error_message: errorMessage,\n    recovery_steps: recoverySteps,\n    catalog_info: info,\n    transfers: Array.isArray(raw.transfers) ? raw.transfers : [],\n    triggered_by: String(raw.triggered_by || raw.user_name || 'Traveler'),\n    whatsapp_phone: cleanPhone,\n    admin_phone: ADMIN_WHATSAPP_TO,\n    evolution_base_url: baseUrl,\n    evolution_instance: instanceName,\n    evolution_api_key: apiKey,\n    whatsapp_message: fallbackErrorMsg,\n    checked_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "node-parse-craft",
+      "name": "Normalize, Validate & Query Brain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-skip-send",
+              "leftValue": "={{ $json.skip_send }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-is-status-receipt",
+      "name": "Ignore Self / Status Event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        640,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ignored_event', reason: $json.reason || 'ok' }) }}",
+        "options": {}
+      },
+      "id": "node-ack-status",
+      "name": "Acknowledge Ignored Event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-input-error",
+              "leftValue": "={{ $json.has_input_error }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-has-input-error",
+      "name": "Has Input Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.evolution_base_url }}/message/sendText/{{ $json.evolution_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.evolution_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.whatsapp_phone, text: $json.whatsapp_message }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "node-send-error-guidance",
+      "name": "Send Error Guidance (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        120
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const brain = $('Normalize, Validate & Query Brain').first().json;\nconst waRes = $input.first().json;\n\nreturn [{\n  json: {\n    status: 'input_error_handled',\n    error_code: brain.error_code,\n    message: brain.error_message,\n    recovery_steps: brain.recovery_steps,\n    whatsapp_preview: brain.whatsapp_message,\n    whatsapp_sent: !Boolean(waRes && waRes.error),\n    whatsapp_api_response: waRes\n  }\n}];"
+      },
+      "id": "node-format-input-error",
+      "name": "Format Handled Input Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://nominatim.openstreetmap.org/search?q={{ encodeURIComponent($('Normalize, Validate & Query Brain').first().json.search_place) }}&format=json&limit=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "TripCraftAI/1.0 (contact@tripcraft.ai)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "node-geocode-place",
+      "name": "Lookup Place Coords (Nominatim)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        340
+      ],
+      "continueOnFail": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.lat && $json.lon ? 'https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=' + $json.lat + '|' + $json.lon + '&gsradius=10000&gslimit=8&format=json' : 'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent($('Normalize, Validate & Query Brain').first().json.search_place) + '&srlimit=5&format=json' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "TripCraftAI/1.0 (contact@tripcraft.ai)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "node-wiki-nearby",
+      "name": "Lookup Nearby & Facts (Wikipedia)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        340
+      ],
+      "continueOnFail": true,
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://nominatim.openstreetmap.org/search?q={{ encodeURIComponent($('Normalize, Validate & Query Brain').first().json.poi_search_term) }}&format=json&limit=6",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "TripCraftAI/1.0 (contact@tripcraft.ai)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "node-lookup-pois",
+      "name": "Lookup Live Hotels & POIs (Nominatim)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1660,
+        340
+      ],
+      "continueOnFail": true,
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const brain = $('Normalize, Validate & Query Brain').first().json;\nconst info = brain.catalog_info;\n\n// Read Nominatim center coords\nlet centerLat = null;\nlet centerLon = null;\ntry {\n  const geoItems = $('Lookup Place Coords (Nominatim)').all();\n  const g = geoItems[0]?.json;\n  if (g && g.lat && g.lon) {\n    centerLat = Number(g.lat);\n    centerLon = Number(g.lon);\n  }\n} catch (e) {}\n\nfunction haversineKm(lat1, lon1, lat2, lon2) {\n  const toRad = (v) => (v * Math.PI) / 180;\n  const R = 6371;\n  const dLat = toRad(lat2 - lat1);\n  const dLon = toRad(lon2 - lon1);\n  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;\n  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));\n}\n\n// Parse live Nominatim POIs / Hotels\nconst livePois = [];\nconst seenPoi = new Set();\nfor (const item of $input.all()) {\n  const d = item.json || {};\n  const rawName = String(d.name || (d.display_name ? String(d.display_name).split(',')[0] : '')).trim();\n  if (!rawName || seenPoi.has(rawName.toLowerCase())) continue;\n  seenPoi.add(rawName.toLowerCase());\n  let distKm = null;\n  if (centerLat !== null && centerLon !== null && d.lat && d.lon) {\n    distKm = Math.round(haversineKm(centerLat, centerLon, Number(d.lat), Number(d.lon)) * 10) / 10;\n  }\n  if (distKm !== null && distKm > brain.radius_km) continue;\n  const area = d.display_name ? String(d.display_name).split(',').slice(1, 3).join(',').trim() : '';\n  livePois.push({ name: rawName, area, distKm });\n}\n\n// Parse Wikipedia GeoSearch / Text Search\nconst wikiPlaces = [];\ntry {\n  const w = $('Lookup Nearby & Facts (Wikipedia)').first().json || {};\n  const geoList = w.query?.geosearch || [];\n  const searchList = w.query?.search || [];\n  for (const p of geoList) {\n    if (p.title && !/college|school|university|hospital|district|tehsil/i.test(p.title)) {\n      const km = Math.round((Number(p.dist || 0) / 1000) * 10) / 10;\n      if (km <= brain.radius_km) wikiPlaces.push(`${p.title} (${km} km)`);\n    }\n  }\n  if (!wikiPlaces.length) {\n    for (const s of searchList.slice(0, 4)) {\n      if (s.title) wikiPlaces.push(s.title);\n    }\n  }\n} catch (e) {}\n\nlet whatsappMessage = '';\nlet queryCategory = 'GENERAL';\nconst greetingName = brain.user_name ? `Hi ${brain.user_name}! ` : '';\n\nif (brain.requires_replan) {\n  queryCategory = 'STORM_SHIELD_REPLAN';\n  whatsappMessage = [\n    `⛈️ *TripCraft Storm Shield · ${brain.risk_level} ALERT*`,\n    `📍 *${brain.destination}* (Day ${brain.day_number})`,\n    `⚠️ Weather: *${brain.weather_condition}* (Risk ${brain.risk_score}/100)`,\n    ``,\n    `🔄 *Auto-Swapped Indoor Plan:*`,\n    `• ${info.indoor}`,\n    ``,\n    `💡 *Suggestion:* Rain gear ready rakhein aur outdoor travel avoid karein.`,\n    `🎒 *Added:* Compact Raincoat + Waterproof Phone Pouch`\n  ].join('\\n');\n} else if (brain.event_type === 'REPORT_ERROR') {\n  const errText = brain.query || 'Unknown app error';\n  queryCategory = 'ERROR_SUPPORT';\n  let fixSteps = '1. Internet check karein & retry karein.\\n2. TripCraft App -> AI Hub se n8n webhook test chalayein.';\n  if (/upi|pay|split|settlement|money/i.test(errText)) {\n    fixSteps = '1. Receiver ka UPI ID verify karein (e.g. name@okaxis).\\n2. Amount ₹1 se ₹1,00,000 ke beech rakhein.\\n3. Split tab se recalculate karke dobara pay karein.';\n  } else if (/webhook|n8n|timeout|network|500|404/i.test(errText)) {\n    fixSteps = '1. Check karein n8n workflow Published hai (/webhook/tripcraft-event).\\n2. App ke n8n & MCP tab mein URL verify karein.\\n3. Offline fallback active hai, aapka data safe hai.';\n  } else if (/whatsapp|evolution|tunnel|docker/i.test(errText)) {\n    fixSteps = '1. Docker Evolution API container aur Cloudflare tunnel running hai check karein.\\n2. Evolution Manager mein WhatsApp Connected dikh raha hai confirm karein.';\n  }\n  whatsappMessage = [\n    `🛠️ *TripCraft AI · Auto Error Support*`,\n    `📌 *Issue:* ${errText}`,\n    ``,\n    `✅ *Recommended Fix:*`,\n    fixSteps,\n    ``,\n    `💡 *Suggestion:* Agar issue persist kare toh screenshot ya error code yahin WhatsApp par bhej do.`\n  ].join('\\n');\n} else if (brain.event_type === 'SETTLEMENT_SUMMARY') {\n  queryCategory = 'SETTLEMENT';\n  const lines = brain.transfers.length\n    ? brain.transfers.map((t) => `• ${t.from} → ${t.to}: ₹${Math.round(Number(t.amount || 0))}`).join('\\n')\n    : '• All group balances are settled! ✅';\n  whatsappMessage = `💸 *TripCraft AI · Group Settlement (${brain.destination})*\\n\\n${lines}\\n\\n💡 *Suggestion:* Open TripCraft App -> Split tab for 1-Tap UPI settlement.`;\n} else if (brain.event_type === 'SAFE_CHECKIN_SOS') {\n  queryCategory = 'SOS_ALERT';\n  whatsappMessage = `🚨 *TripCraft AI · Safe Check-In SOS*\\n📍 Destination: *${brain.destination}*\\n🆔 Trip ID: ${brain.trip_id}\\nTriggered by: ${brain.triggered_by}\\n\\nPlease confirm check-in status with your group immediately. Emergency: 112`;\n} else if (brain.event_type === 'PLACE_VIEWED') {\n  queryCategory = 'PLACE_VIEWED';\n  const spotTitle = brain.place_name || brain.search_place;\n  const spotLoc = brain.place_location ? ` (${brain.place_location})` : '';\n  const nearbyLines = livePois.length\n    ? livePois.slice(0, 4).map((p) => `• ${p.name}${p.distKm !== null ? ` (~${p.distKm} km)` : ''}`)\n    : (info.nearby30km || []).slice(0, 3).map((x) => `• ${x}`);\n  whatsappMessage = [\n    `📍 *Place Spotlight · ${spotTitle}*${spotLoc}`,\n    `${greetingName}Aap abhi *${brain.destination}* ka yeh spot dekh rahe ho!`,\n    brain.insider_tip ? `\\n✨ *Insider Tip:* ${brain.insider_tip}` : '',\n    ``,\n    `🗺️ *Nearby within ${brain.radius_km} km:*`,\n    ...nearbyLines,\n    ``,\n    `💡 *Smart Suggestion:*`,\n    ...info.suggestions.map((s) => `• ${s}`),\n    ``,\n    `_Reply with \"hotel near ${brain.search_place}\" or \"30 km places\" anytime!_`\n  ].filter(Boolean).join('\\n');\n} else if (brain.event_type === 'USER_QUERY') {\n  if (brain.is_help_menu) {\n    queryCategory = 'HELP_MENU';\n    whatsappMessage = [\n      `🤖 *TripCraft AI · WhatsApp Concierge Menu*`,\n      `Aap seedha kuch bhi pooch sakte ho:`,\n      `• *\"Any hotel near Ujjain\"* — Live Hotels + Distance`,\n      `• *\"Places within 30 km of Goa\"* — 30 km Nearby Spots`,\n      `• *\"Best food in Jaipur\"* — Cafes & Suggestions`,\n      `• *\"Manali weather\"* / *\"Goa scam\"* — Live Alerts`,\n      `• *\"Error: ...\"* — Auto Troubleshooter`\n    ].join('\\n');\n  } else if (brain.wants_hotels) {\n    queryCategory = 'HOTEL_STAY';\n    const hotelLines = livePois.length\n      ? livePois.slice(0, 5).map((h) => `• *${h.name}*${h.area ? ` — ${h.area}` : ''}${h.distKm !== null ? ` (${h.distKm} km)` : ''}`)\n      : info.hotels.map((h) => `• ${h}`);\n    const nearbyTips = (info.nearby30km || []).slice(0, 3);\n    whatsappMessage = [\n      `🏨 *Hotels & Stays near ${brain.search_place}*`,\n      `${greetingName}Aapke search ke hisaab se top stay options (within ${brain.radius_km} km):`,\n      ``,\n      ...hotelLines,\n      ``,\n      nearbyTips.length ? `📍 *Nearby Attractions (${brain.radius_km} km):* ${nearbyTips.join(' | ')}` : '',\n      `💡 *Stay Suggestions:*`,\n      ...info.suggestions.map((s) => `• ${s}`),\n      `🛡️ *Booking Tip:* Check-in se pehle cancellation & parking confirm zaroor karo.`\n    ].filter(Boolean).join('\\n');\n  } else if (brain.wants_food) {\n    queryCategory = 'FOOD_DINING';\n    const foodLines = livePois.length\n      ? livePois.slice(0, 5).map((f) => `• *${f.name}*${f.area ? ` — ${f.area}` : ''}${f.distKm !== null ? ` (${f.distKm} km)` : ''}`)\n      : [`• Local heritage cafes & street food hubs in ${brain.search_place}`];\n    whatsappMessage = [\n      `🍽️ *Food & Cafes near ${brain.search_place}*`,\n      ...foodLines,\n      ``,\n      `💡 *Foodie Suggestions:*`,\n      ...info.suggestions.map((s) => `• ${s}`)\n    ].join('\\n');\n  } else if (brain.wants_scam) {\n    queryCategory = 'SCAM_SHIELD';\n    whatsappMessage = [\n      `🛡️ *TripCraft Scam-Shield · ${brain.destination}*`,\n      info.scam,\n      ``,\n      `💡 *Safety Suggestion:* Verified UPI/receipts use karein. Emergency: *112* | Tourist Helpline: *1363*`\n    ].join('\\n');\n  } else if (brain.wants_weather) {\n    queryCategory = 'WEATHER_ADVISORY';\n    whatsappMessage = [\n      `🌤️ *Weather & Backup Plan · ${brain.destination}*`,\n      `Current Outlook: ${info.weather} · Risk: *${brain.risk_level}* (${brain.risk_score}/100)`,\n      `🏠 *Indoor Backup:* ${info.indoor}`,\n      `💡 *Suggestion:* Rain ya heatwave ho toh indoor museum/cafes afternoon slot mein rakho.`\n    ].join('\\n');\n  } else if (brain.wants_packing) {\n    queryCategory = 'PACKING_LIST';\n    whatsappMessage = [\n      `🎒 *Smart Packing List · ${brain.destination}*`,\n      `Must-Carry: ${info.pack}`,\n      `💡 *Suggestion:* Portable Power Bank, offline maps aur basic meds zaroor rakhna.`\n    ].join('\\n');\n  } else if (brain.wants_budget) {\n    queryCategory = 'BUDGET_SPLIT';\n    const perPerson = Math.round(brain.budget / Math.max(brain.group_size, 1));\n    whatsappMessage = [\n      `💰 *Budget & Split Estimate · ${brain.destination}*`,\n      `Total (${brain.days} Days, ${brain.group_size} Members): *₹${brain.budget.toLocaleString('en-IN')}*`,\n      `Per Person Share: *₹${perPerson.toLocaleString('en-IN')}*`,\n      `💡 *Suggestion:* TripCraft App ke *Split & UPI* tab se Minimum-Cashflow transfers track karo!`\n    ].join('\\n');\n  } else if (brain.wants_nearby) {\n    queryCategory = 'NEARBY_RADIUS';\n    const radiusLines = [\n      ...livePois.slice(0, 4).map((p) => `• ${p.name}${p.distKm !== null ? ` (${p.distKm} km)` : ''}`),\n      ...wikiPlaces.slice(0, 4).map((w) => `• ${w}`),\n      ...(info.nearby30km || []).slice(0, 3).map((c) => `• ${c}`)\n    ].slice(0, 6);\n    whatsappMessage = [\n      `🗺️ *Top Places within ${brain.radius_km} km of ${brain.search_place}*`,\n      ...radiusLines,\n      ``,\n      `💡 *Route Suggestions:*`,\n      ...info.suggestions.map((s) => `• ${s}`)\n    ].join('\\n');\n  } else {\n    queryCategory = 'CUSTOM_TRAVEL_QA';\n    const extraLines = [\n      ...wikiPlaces.slice(0, 3).map((w) => `• Nearby Highlight: ${w}`),\n      ...livePois.slice(0, 2).map((p) => `• Spot: ${p.name}${p.distKm !== null ? ` (${p.distKm} km)` : ''}`)\n    ];\n    whatsappMessage = [\n      `✨ *TripCraft AI Answer · ${brain.search_place}*`,\n      `❓ *Your Question:* ${brain.query}`,\n      ``,\n      `📍 *Recommended Highlights:*`,\n      ...info.picks.map((p) => `• ${p}`),\n      ...extraLines,\n      ``,\n      `💡 *Smart Suggestions:*`,\n      ...info.suggestions.map((s) => `• ${s}`),\n      `🛡️ *Safety Tip:* ${info.scam}`\n    ].join('\\n');\n  }\n} else {\n  // DESTINATION_SEARCH\n  queryCategory = 'DESTINATION_SEARCH';\n  const nearbyQuick = (info.nearby30km || []).slice(0, 3);\n  const hotelQuick = (livePois.length ? livePois.slice(0, 2).map((h) => h.name) : info.hotels.slice(0, 2));\n  whatsappMessage = [\n    `🌍 *TripCraft AI · ${brain.destination} Instant Brief*`,\n    `${greetingName}📅 ${brain.days} Days | 💰 Budget: ₹${brain.budget.toLocaleString('en-IN')} | ✨ ${brain.vibe}`,\n    `🌤️ Weather: ${info.weather} · Risk: *${brain.risk_level}* (${brain.risk_score}/100)`,\n    ``,\n    `📍 *Top Picks for You:*`,\n    ...info.picks.map((p) => `• ${p}`),\n    ``,\n    `🗺️ *Within 30 km Highlights:* ${nearbyQuick.join(' | ')}`,\n    `🏨 *Stay Ideas:* ${hotelQuick.join(' | ')}`,\n    ``,\n    `💡 *Smart Suggestions:*`,\n    ...info.suggestions.map((s) => `• ${s}`),\n    ``,\n    `🛡️ *Scam-Shield:* ${info.scam}`,\n    `🎒 *Quick Pack:* ${info.pack}`,\n    ``,\n    `_Ask anything like \"any hotel near ${brain.search_place.split(',')[0]}\" or \"places within 30 km\"!_`\n  ].join('\\n');\n}\n\nconst followupMessage = `👋 *Still exploring ${brain.destination}?*\\nAap koi bhi sawal pooch sakte ho — jaise *\"any hotel near ${brain.search_place.split(',')[0]}\"* ya *\"places within 30 km\"*!`;\n\nreturn [{\n  json: {\n    ...brain,\n    query_category: queryCategory,\n    live_poi_count: livePois.length,\n    wiki_count: wikiPlaces.length,\n    whatsapp_message: whatsappMessage,\n    followup_message: followupMessage\n  }\n}];"
+      },
+      "id": "node-compose-answer",
+      "name": "Compose Smart Answer & Suggestions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.evolution_base_url }}/message/sendText/{{ $json.evolution_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.evolution_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.whatsapp_phone, text: $json.whatsapp_message }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "node-send-whatsapp",
+      "name": "Send Instant WhatsApp (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        340
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-api-failed",
+              "leftValue": "={{ Boolean($json.error) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-api-failed",
+      "name": "WhatsApp API Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const composed = $('Compose Smart Answer & Suggestions').first().json;\nconst waRes = $input.first().json;\nconst rawErr = waRes?.error?.message || waRes?.error || 'Evolution API unreachable';\nconst waMeLink = `https://wa.me/${composed.whatsapp_phone}?text=${encodeURIComponent(composed.whatsapp_message)}`;\n\nreturn [{\n  json: {\n    status: 'whatsapp_api_error_handled',\n    trip_id: composed.trip_id,\n    event_type: composed.event_type,\n    destination: composed.destination,\n    query_category: composed.query_category,\n    risk_level: composed.risk_level,\n    risk_score: composed.risk_score,\n    whatsapp_sent: false,\n    whatsapp_error: rawErr,\n    whatsapp_wa_me: waMeLink,\n    troubleshooting_hint: 'Laptop/Docker Evolution API offline hai — n8n Cloud answer ready hai, 1-tap Open in WhatsApp use karein ya Docker cloud par host karein.',\n    fallback_reply_preview: composed.whatsapp_message\n  }\n}];"
+      },
+      "id": "node-recover-api-error",
+      "name": "Recover & Format API Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const composed = $('Compose Smart Answer & Suggestions').first().json;\nconst waRes = $input.first().json;\n\nreturn [{\n  json: {\n    status: 'processed',\n    source: composed.source,\n    trip_id: composed.trip_id,\n    event_type: composed.event_type,\n    query_category: composed.query_category,\n    destination: composed.destination,\n    risk_level: composed.risk_level,\n    risk_score: composed.risk_score,\n    requires_replan: composed.requires_replan,\n    live_poi_count: composed.live_poi_count,\n    whatsapp_sent: true,\n    whatsapp_to: composed.whatsapp_phone,\n    whatsapp_message_id: waRes?.key?.id || null,\n    whatsapp_preview: composed.whatsapp_message\n  }\n}];"
+      },
+      "id": "node-format-success",
+      "name": "Format Success Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "node-respond-tripcraft",
+      "name": "Respond to Caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-is-search",
+              "leftValue": "={{ $json.event_type }}",
+              "rightValue": "DESTINATION_SEARCH",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-is-search",
+      "name": "Is Destination Search?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "node-wait-followup",
+      "name": "Wait 30s for Demo Nudge",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3460,
+        220
+      ],
+      "webhookId": "tripcraft-wait-nudge"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Compose Smart Answer & Suggestions').first().json.evolution_base_url }}/message/sendText/{{ $('Compose Smart Answer & Suggestions').first().json.evolution_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Compose Smart Answer & Suggestions').first().json.evolution_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Compose Smart Answer & Suggestions').first().json.whatsapp_phone, text: $('Compose Smart Answer & Suggestions').first().json.followup_message }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-send-followup",
+      "name": "Send Follow-Up WhatsApp Nudge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3720,
+        220
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {},
+      "id": "node-error-trigger",
+      "name": "Workflow Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        140,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const errData = $input.first().json || {};\nconst wfName = errData.workflow?.name || 'TripCraft AI Workflow';\nconst execId = errData.execution?.id || 'N/A';\nconst lastNode = errData.execution?.lastNodeExecuted || 'Unknown Node';\nconst errMsg = errData.execution?.error?.message || 'Unhandled workflow exception';\n\nconst alertText = [\n  `🚨 *TripCraft n8n Runtime Error Alert*`,\n  `• Workflow: ${wfName}`,\n  `• Failed Node: ${lastNode}`,\n  `• Execution ID: ${execId}`,\n  `• Error: ${errMsg}`,\n  ``,\n  `_Open n8n Executions tab to inspect stack trace._`\n].join('\\n');\n\nreturn [{\n  json: {\n    alert_message: alertText,\n    evolution_base_url: 'https://evolution-api-production-8874b047.up.railway.app',\n    evolution_instance: 'tripcraft',\n    evolution_api_key: '1d5e53035a1f44bdfe9d13d211e7198201873238235b4044b4b96d50881cd338',\n    admin_phone: '918087412366'\n  }\n}];"
+      },
+      "id": "node-format-crash",
+      "name": "Format System Crash Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.evolution_base_url }}/message/sendText/{{ $json.evolution_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.evolution_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.admin_phone, text: $json.alert_message }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "node-send-crash-alert",
+      "name": "Send Crash Alert to Admin WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        740
+      ],
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Trip Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize, Validate & Query Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Incoming Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize, Validate & Query Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize, Validate & Query Brain": {
+      "main": [
+        [
+          {
+            "node": "Ignore Self / Status Event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ignore Self / Status Event?": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Ignored Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Input Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Input Error?": {
+      "main": [
+        [
+          {
+            "node": "Send Error Guidance (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Place Coords (Nominatim)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Error Guidance (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "Format Handled Input Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Handled Input Error": {
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Place Coords (Nominatim)": {
+      "main": [
+        [
+          {
+            "node": "Lookup Nearby & Facts (Wikipedia)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Nearby & Facts (Wikipedia)": {
+      "main": [
+        [
+          {
+            "node": "Lookup Live Hotels & POIs (Nominatim)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Live Hotels & POIs (Nominatim)": {
+      "main": [
+        [
+          {
+            "node": "Compose Smart Answer & Suggestions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Smart Answer & Suggestions": {
+      "main": [
+        [
+          {
+            "node": "Send Instant WhatsApp (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Instant WhatsApp (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp API Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp API Failed?": {
+      "main": [
+        [
+          {
+            "node": "Recover & Format API Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recover & Format API Error": {
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Success Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Caller": {
+      "main": [
+        [
+          {
+            "node": "Is Destination Search?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Destination Search?": {
+      "main": [
+        [
+          {
+            "node": "Wait 30s for Demo Nudge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Wait 30s for Demo Nudge": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-Up WhatsApp Nudge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format System Crash Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format System Crash Report": {
+      "main": [
+        [
+          {
+            "node": "Send Crash Alert to Admin WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "tripcraft-evolution-v2",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "travora-ai-backend",
+  "version": "1.0.0",
+  "description": "Travora AI REST API, SQLite/Vector RAG Store, Minimum-Cashflow Settlement Engine, OpenClaw Weather Probe & Custom MCP Server",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "db:setup": "tsx src/db/setupAndVerify.ts",
+    "db:verify": "tsx src/db/setupAndVerify.ts --verify-only",
+    "build": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^5.1.0",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.23.1",
+    "zod": "^3.25.28"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.15.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

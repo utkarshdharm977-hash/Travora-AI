@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:tripcraft_ai/data/trip_seed_data.dart';
 import 'package:tripcraft_ai/models/trip_models.dart';
+import 'package:tripcraft_ai/services/place_media_service.dart';
 import 'package:tripcraft_ai/widgets/aurora_background.dart';
 import 'package:tripcraft_ai/widgets/place_review_sheet.dart';
+import 'package:tripcraft_ai/widgets/smart_place_image.dart';
 
 void showAddActivitySheet({
   required BuildContext context,
@@ -10,13 +12,6 @@ void showAddActivitySheet({
   required UserRole role,
   required void Function(ItineraryActivity activity) onAddActivity,
 }) {
-  if (role == UserRole.guest) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Guest role cannot add activities. Switch to Organizer or Member.')),
-    );
-    return;
-  }
-
   final city = trip.destination.split(',').first.trim();
   final catalog = TripSeedData.recommendedSpotsForDestination(trip.destination);
   final existingTitles = trip.activities.map((a) => a.title.toLowerCase()).toSet();
@@ -274,11 +269,12 @@ void showAddActivitySheet({
                                   children: [
                                     ClipRRect(
                                       borderRadius: BorderRadius.circular(12),
-                                      child: Image.asset(
-                                        TripSeedData.imageForDestination(trip.destination, category: spot.category),
+                                      child: SmartPlaceImage(
+                                        placeQuery: PlaceMediaService.cleanPlaceTitle(spot.title),
+                                        cityHint: trip.destination,
+                                        fallbackAsset: TripSeedData.imageForDestination(trip.destination, category: spot.category),
                                         width: 62,
                                         height: 68,
-                                        fit: BoxFit.cover,
                                       ),
                                     ),
                                     const SizedBox(width: 10),

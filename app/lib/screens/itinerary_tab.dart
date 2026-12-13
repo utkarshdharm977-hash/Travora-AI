@@ -1,9 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:tripcraft_ai/data/trip_seed_data.dart';
 import 'package:tripcraft_ai/models/trip_models.dart';
+import 'package:tripcraft_ai/services/local_guide_service.dart';
+import 'package:tripcraft_ai/services/n8n_service.dart';
+import 'package:tripcraft_ai/services/place_media_service.dart';
 import 'package:tripcraft_ai/widgets/add_activity_sheet.dart';
 import 'package:tripcraft_ai/widgets/aurora_background.dart';
 import 'package:tripcraft_ai/widgets/place_review_sheet.dart';
+import 'package:tripcraft_ai/widgets/smart_place_image.dart';
 import 'package:tripcraft_ai/widgets/trip_planner_sheet.dart';
 
 class ItineraryTab extends StatefulWidget {
@@ -21,6 +28,9 @@ class ItineraryTab extends StatefulWidget {
     required this.onGenerateNewTrip,
     required this.onSelectDestinationPreset,
     required this.onJumpToSplitOrTools,
+    this.onRemoveDestination,
+    this.httpClient,
+    this.onPlaceViewed,
   });
 
   final TripPlan trip;
@@ -35,6 +45,9 @@ class ItineraryTab extends StatefulWidget {
   final TripPlanSubmitCallback onGenerateNewTrip;
   final void Function(String destination) onSelectDestinationPreset;
   final void Function(int subToolIndex) onJumpToSplitOrTools;
+  final VoidCallback? onRemoveDestination;
+  final http.Client? httpClient;
+  final void Function(ItineraryActivity activity)? onPlaceViewed;
 
   @override
   State<ItineraryTab> createState() => _ItineraryTabState();
@@ -42,6 +55,41 @@ class ItineraryTab extends StatefulWidget {
 
 class _ItineraryTabState extends State<ItineraryTab> {
   int _selectedSubPill = 0;
+  DestinationGuideBundle? _guideBundle;
+  String _loadedGuideDest = '';
+  bool _loadingGuide = false;
+
+  @override
+  void didUpdateWidget(covariant ItineraryTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trip.destination != widget.trip.destination) {
+      _guideBundle = null;
+      _loadedGuideDest = '';
+      if (_selectedSubPill == 1 && widget.trip.destination.trim().isNotEmpty) {
+        unawaited(_loadGuideForCurrentDestination());
+      }
+    }
+  }
+
+  Future<void> _loadGuideForCurrentDestination() async {
+    final dest = widget.trip.destination.trim();
+    if (dest.isEmpty) return;
+    if (_loadedGuideDest == dest && _guideBundle != null) return;
+    setState(() {
+      _loadingGuide = true;
+      _guideBundle ??= LocalGuideService.getBundleForDestination(dest);
+    });
+    final loaded = await LocalGuideService.loadForDestination(
+      dest,
+      client: widget.httpClient,
+    );
+    if (!mounted || widget.trip.destination.trim() != dest) return;
+    setState(() {
+      _guideBundle = loaded;
+      _loadedGuideDest = dest;
+      _loadingGuide = false;
+    });
+  }
 
   void _openSwitchDestinationSheet() {
     showTripPlannerSheet(
@@ -49,6 +97,7 @@ class _ItineraryTabState extends State<ItineraryTab> {
       role: widget.role,
       currentTrip: widget.trip,
       onGenerateNewTrip: widget.onGenerateNewTrip,
+      onRemoveDestination: widget.onRemoveDestination,
     );
   }
 
@@ -62,6 +111,7 @@ class _ItineraryTabState extends State<ItineraryTab> {
   }
 
   void _openActivityDetail(ItineraryActivity act) {
+    widget.onPlaceViewed?.call(act);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -127,24 +177,23 @@ class _ItineraryTabState extends State<ItineraryTab> {
             const SizedBox(height: 10),
             Row(
               children: [
-                if (widget.role != UserRole.guest)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.coral,
-                        side: BorderSide(color: AppColors.coral.withValues(alpha: 0.4)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                      ),
-                      icon: const Icon(Icons.delete_outline, size: 17),
-                      label: const Text('Remove'),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        widget.onDeleteActivity(act.id);
-                      },
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.coral,
+                      side: BorderSide(color: AppColors.coral.withValues(alpha: 0.4)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
+                    icon: const Icon(Icons.delete_outline, size: 17),
+                    label: const Text('Remove'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      widget.onDeleteActivity(act.id);
+                    },
                   ),
-                if (widget.role != UserRole.guest) const SizedBox(width: 10),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton(
                     style: FilledButton.styleFrom(
@@ -168,8 +217,77 @@ class _ItineraryTabState extends State<ItineraryTab> {
   @override
   Widget build(BuildContext context) {
     final trip = widget.trip;
+    final hasDestination = trip.destination.trim().isNotEmpty;
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
+
+    if (!hasDestination) {
+      return ListView(
+        padding: EdgeInsets.fromLTRB(20, topPad + 10, 20, bottomPad + 92),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Your Itinerary',
+                style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w800, fontFamily: 'serif'),
+              ),
+              _CircleIconButton(
+                icon: Icons.hub_outlined,
+                onTap: () => widget.onJumpToSplitOrTools(2),
+              ),
+            ],
+          ),
+          const SizedBox(height: 90),
+          CleanCard(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
+            child: Column(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(
+                    color: AppColors.sageSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.explore_off_outlined, color: AppColors.sage, size: 28),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'No destination selected',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'serif',
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Destination cleared. Pick or plan a new city whenever you are ready.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.4),
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  key: const Key('edit_destination_button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.sage,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  ),
+                  icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                  label: const Text('Choose Destination', style: TextStyle(fontWeight: FontWeight.w700)),
+                  onPressed: _openSwitchDestinationSheet,
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     return Stack(
       children: [
@@ -302,11 +420,11 @@ class _ItineraryTabState extends State<ItineraryTab> {
                   onTap: _openSwitchDestinationSheet,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
-                      TripSeedData.imageForDestination(trip.destination),
+                    child: SmartPlaceImage(
+                      placeQuery: trip.destination,
+                      fallbackAsset: TripSeedData.imageForDestination(trip.destination),
                       width: 86,
                       height: 76,
-                      fit: BoxFit.cover,
                     ),
                   ),
                 ),
@@ -453,20 +571,30 @@ class _ItineraryTabState extends State<ItineraryTab> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _SubPill(label: 'Itinerary', active: _selectedSubPill == 0, onTap: () => setState(() => _selectedSubPill = 0)),
+                  _SubPill(
+                    label: 'Itinerary',
+                    active: _selectedSubPill == 0,
+                    onTap: () => setState(() => _selectedSubPill = 0),
+                  ),
                   const SizedBox(width: 8),
-                  _SubPill(label: 'Split & UPI', active: _selectedSubPill == 1, onTap: () => widget.onJumpToSplitOrTools(0)),
-                  const SizedBox(width: 8),
-                  _SubPill(label: 'Scam RAG', active: _selectedSubPill == 2, onTap: () => widget.onJumpToSplitOrTools(1)),
-                  const SizedBox(width: 8),
-                  _SubPill(label: 'n8n / MCP', active: _selectedSubPill == 3, onTap: () => widget.onJumpToSplitOrTools(2)),
+                  _SubPill(
+                    label: 'Local Guide',
+                    active: _selectedSubPill == 1,
+                    onTap: () {
+                      setState(() => _selectedSubPill = 1);
+                      unawaited(_loadGuideForCurrentDestination());
+                    },
+                  ),
                 ],
               ),
             ),
 
             const SizedBox(height: 16),
 
-            ...trip.activities.asMap().entries.map((entry) {
+            if (_selectedSubPill == 1)
+              _buildLocalGuideSection(trip)
+            else ...[
+              ...trip.activities.asMap().entries.map((entry) {
               final idx = entry.key;
               final act = entry.value;
               final isLast = idx == trip.activities.length - 1;
@@ -584,11 +712,14 @@ class _ItineraryTabState extends State<ItineraryTab> {
                                           children: [
                                             InkWell(
                                               key: Key('review_button_${act.id}'),
-                                              onTap: () => showPlaceReviewSheet(
-                                                context: context,
-                                                activity: act,
-                                                destination: trip.destination,
-                                              ),
+                                              onTap: () {
+                                                widget.onPlaceViewed?.call(act);
+                                                showPlaceReviewSheet(
+                                                  context: context,
+                                                  activity: act,
+                                                  destination: trip.destination,
+                                                );
+                                              },
                                               borderRadius: BorderRadius.circular(999),
                                               child: Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -624,11 +755,12 @@ class _ItineraryTabState extends State<ItineraryTab> {
                                   const SizedBox(width: 10),
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
-                                    child: Image.asset(
-                                      TripSeedData.imageForDestination(trip.destination, category: act.category),
+                                    child: SmartPlaceImage(
+                                      placeQuery: PlaceMediaService.cleanPlaceTitle(act.title),
+                                      cityHint: trip.destination,
+                                      fallbackAsset: TripSeedData.imageForDestination(trip.destination, category: act.category),
                                       width: 62,
                                       height: 62,
-                                      fit: BoxFit.cover,
                                     ),
                                   ),
                                 ],
@@ -683,57 +815,332 @@ class _ItineraryTabState extends State<ItineraryTab> {
                 ),
               ),
             ),
+            ],
           ],
         ),
 
-        Positioned(
-          left: 20,
-          right: 20,
-          bottom: bottomPad + 12,
-          child: Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: trip.isDisruptionActive ? AppColors.amber : AppColors.sage,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    elevation: 6,
-                  ),
-                  icon: Icon(trip.isDisruptionActive ? Icons.restore_rounded : Icons.auto_awesome, size: 18),
-                  label: Text(
-                    widget.isReplanning
-                        ? 'Running n8n + MCP Re-Plan...'
+        if (_selectedSubPill == 0)
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: bottomPad + 12,
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: trip.isDisruptionActive ? AppColors.amber : AppColors.sage,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      elevation: 6,
+                    ),
+                    icon: Icon(trip.isDisruptionActive ? Icons.restore_rounded : Icons.auto_awesome, size: 18),
+                    label: Text(
+                      widget.isReplanning
+                          ? 'Running n8n + MCP Re-Plan...'
+                          : trip.isDisruptionActive
+                              ? 'Restore Sunny Itinerary'
+                              : 'Simulate Storm & Optimize AI',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    onPressed: widget.isReplanning
+                        ? null
                         : trip.isDisruptionActive
-                            ? 'Restore Sunny Itinerary'
-                            : 'Simulate Storm & Optimize AI',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            ? widget.onRestoreOriginalPlan
+                            : widget.onTriggerWeatherDisruption,
                   ),
-                  onPressed: widget.isReplanning
-                      ? null
-                      : trip.isDisruptionActive
-                          ? widget.onRestoreOriginalPlan
-                          : widget.onTriggerWeatherDisruption,
+                ),
+                const SizedBox(width: 10),
+                InkWell(
+                  onTap: () => widget.onJumpToSplitOrTools(2),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 12)],
+                    ),
+                    child: const Icon(Icons.tune_rounded, color: AppColors.ink, size: 20),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLocalGuideSection(TripPlan trip) {
+    final bundle = _guideBundle ?? LocalGuideService.getBundleForDestination(trip.destination);
+    final city = trip.destination.split(',').first.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. Official Tourism & Guide Overview Card
+        CleanCard(
+          borderColor: AppColors.sage.withValues(alpha: 0.35),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$city Verified Local Guide Desk',
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SoftPillBadge(
+                    label: 'Official Desk',
+                    color: AppColors.emerald,
+                    icon: Icons.verified_outlined,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                bundle.tourismBoard,
+                style: const TextStyle(
+                  color: AppColors.sageDark,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(width: 10),
-              InkWell(
-                onTap: () => widget.onJumpToSplitOrTools(2),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  width: 48,
-                  height: 48,
+              const SizedBox(height: 10),
+              _GuideInfoRow(icon: Icons.translate_rounded, label: 'Languages', value: bundle.languages),
+              const SizedBox(height: 6),
+              _GuideInfoRow(icon: Icons.payments_outlined, label: 'Standard Guide Fee', value: bundle.standardGuideFee),
+              const SizedBox(height: 6),
+              _GuideInfoRow(icon: Icons.place_outlined, label: 'Top Guided Areas', value: bundle.highlights),
+              if (_loadingGuide) ...[
+                const SizedBox(height: 10),
+                const LinearProgressIndicator(color: AppColors.sage, backgroundColor: AppColors.sageSoft),
+              ] else if (bundle.wikiOverview != null && bundle.wikiOverview!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
+                    color: AppColors.bg,
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.border),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 12)],
                   ),
-                  child: const Icon(Icons.tune_rounded, color: AppColors.ink, size: 20),
+                  child: Text(
+                    bundle.wikiOverview!,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.ink, fontSize: 11.5, height: 1.4),
+                  ),
                 ),
+              ],
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        // 2. Real Contact Numbers & Tourism Offices
+        ...bundle.contacts.map((c) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: CleanCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: AppColors.sageSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.support_agent_rounded, color: AppColors.sage, size: 20),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.officeName,
+                              style: const TextStyle(color: AppColors.ink, fontSize: 13.5, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              c.authority,
+                              style: const TextStyle(color: AppColors.sageDark, fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (c.isTollFree)
+                        const SoftPillBadge(label: 'Toll-Free', color: AppColors.emerald),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '📍 ${c.address} · 🕒 ${c.hours}',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    c.services,
+                    style: const TextStyle(color: AppColors.ink, fontSize: 11.5, height: 1.35),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.sage,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          ),
+                          icon: const Icon(Icons.call_rounded, size: 16),
+                          label: Text('Call ${c.phone}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          onPressed: () => N8nWebhookService.dialNumber(c.phone),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.sageDark,
+                          side: const BorderSide(color: AppColors.border),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                        ),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: c.phone));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Copied ${c.phone}')),
+                          );
+                        },
+                        child: const Icon(Icons.copy_rounded, size: 16),
+                      ),
+                    ],
+                  ),
+                  if (c.secondaryPhone != null && c.secondaryPhone!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: () => N8nWebhookService.dialNumber(c.secondaryPhone!),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.phone_forwarded_outlined, size: 14, color: AppColors.sage),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Alternate Desk: ${c.secondaryPhone}',
+                              style: const TextStyle(
+                                color: AppColors.sageDark,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }),
+
+        // 3. Guide Verification Tip & National 24x7 Helpline
+        CleanCard(
+          backgroundColor: AppColors.sageSoft,
+          borderColor: AppColors.sage.withValues(alpha: 0.3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.badge_outlined, size: 16, color: AppColors.sageDark),
+                  SizedBox(width: 6),
+                  Text(
+                    'How to Verify a Real Local Guide',
+                    style: TextStyle(color: AppColors.ink, fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                bundle.verificationTip,
+                style: const TextStyle(color: AppColors.ink, fontSize: 11.5, height: 1.4),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.call_rounded, size: 14, color: AppColors.sage),
+                    label: const Text('Tourist Helpline · 1800-11-1363', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: AppColors.border),
+                    onPressed: () => N8nWebhookService.dialNumber('1800111363'),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.emergency_outlined, size: 14, color: AppColors.coral),
+                    label: const Text('Emergency · 112', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    backgroundColor: Colors.white,
+                    side: BorderSide(color: AppColors.coral.withValues(alpha: 0.35)),
+                    onPressed: () => N8nWebhookService.dialNumber('112'),
+                  ),
+                ],
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GuideInfoRow extends StatelessWidget {
+  const _GuideInfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 15, color: AppColors.sage),
+        const SizedBox(width: 7),
+        Expanded(
+          child: RichText(
+            text: TextSpan(
+              style: const TextStyle(fontSize: 11.5, height: 1.35, color: AppColors.ink),
+              children: [
+                TextSpan(text: '$label: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: value, style: const TextStyle(color: AppColors.muted)),
+              ],
+            ),
           ),
         ),
       ],

@@ -3,9 +3,12 @@ import 'package:http/http.dart' as http;
 import 'package:tripcraft_ai/models/trip_models.dart';
 import 'package:tripcraft_ai/screens/auth_screen.dart';
 import 'package:tripcraft_ai/screens/home_shell.dart';
+import 'package:tripcraft_ai/services/backend_api_service.dart';
 import 'package:tripcraft_ai/widgets/aurora_background.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  BackendApiService.configureDefaultIfUnset();
   runApp(const TripCraftApp());
 }
 
@@ -25,6 +28,7 @@ class TripCraftApp extends StatefulWidget {
 
 class _TripCraftAppState extends State<TripCraftApp> {
   late AppUser? _currentUser;
+  int _sessionEpoch = 0;
 
   @override
   void initState() {
@@ -52,17 +56,44 @@ class _TripCraftAppState extends State<TripCraftApp> {
           elevation: 0,
         ),
       ),
-      home: _currentUser == null
-          ? AuthScreen(
-              onAuthenticated: (user) => setState(() => _currentUser = user),
-            )
-          : HomeShell(
-              key: ValueKey('${_currentUser!.name}-${_currentUser!.whatsappPhone}'),
-              currentUser: _currentUser,
-              httpClient: widget.httpClient,
-              onUserUpdated: (updated) => setState(() => _currentUser = updated),
-              onLogout: () => setState(() => _currentUser = null),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 350),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
             ),
+          );
+        },
+        child: _currentUser == null
+            ? AuthScreen(
+                key: const ValueKey('auth_screen'),
+                onAuthenticated: (user) => setState(() {
+                  _sessionEpoch++;
+                  _currentUser = user;
+                }),
+              )
+            : HomeShell(
+                key: ValueKey('home_shell_$_sessionEpoch'),
+                currentUser: _currentUser,
+                httpClient: widget.httpClient,
+                onUserUpdated: (updated) {
+                  AuthScreen.syncSavedProfile(updated);
+                  setState(() => _currentUser = updated);
+                },
+                onLogout: () => setState(() {
+                  _sessionEpoch++;
+                  _currentUser = null;
+                }),
+              ),
+      ),
     );
   }
 }

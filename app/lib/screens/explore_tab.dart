@@ -1,9 +1,21 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:tripcraft_ai/data/trip_seed_data.dart';
 import 'package:tripcraft_ai/models/trip_models.dart';
+import 'package:tripcraft_ai/services/ai_assistant_service.dart';
+import 'package:tripcraft_ai/services/group_trip_sync_service.dart';
+import 'package:tripcraft_ai/services/n8n_service.dart';
+import 'package:tripcraft_ai/services/trip_alarm_service.dart';
 import 'package:tripcraft_ai/widgets/animated_hero_headline.dart';
 import 'package:tripcraft_ai/widgets/animated_mountain_hero.dart';
 import 'package:tripcraft_ai/widgets/aurora_background.dart';
+import 'package:tripcraft_ai/widgets/group_sync_sheet.dart';
+import 'package:tripcraft_ai/widgets/packing_quick_sheet.dart';
+import 'package:tripcraft_ai/widgets/profile_hub_sheet.dart';
+import 'package:tripcraft_ai/widgets/trip_alarm_sheet.dart';
 import 'package:tripcraft_ai/widgets/trip_planner_sheet.dart';
 
 class ExploreTab extends StatefulWidget {
@@ -18,6 +30,26 @@ class ExploreTab extends StatefulWidget {
     required this.onRoleChange,
     required this.onUserUpdated,
     required this.onLogout,
+    this.onAskQuery,
+    this.onAskUniversalAi,
+    this.totalSpent = 0,
+    this.bookingsCount = 0,
+    this.packedCount = 0,
+    this.totalPackingCount = 0,
+    this.packingItems = const [],
+    this.onTogglePacking,
+    this.onAddPacking,
+    this.alarmService,
+    this.bookings = const [],
+    this.expenses = const [],
+    this.connectedLeaderName,
+    this.onApplySyncedPayload,
+    this.onRefreshGroupSync,
+    this.httpClient,
+    this.onTriggerSos,
+    this.onTestN8nPing,
+    this.onTriggerAiCall,
+    this.photoPickerOverride,
   });
 
   final AppUser currentUser;
@@ -34,6 +66,26 @@ class ExploreTab extends StatefulWidget {
   final void Function(UserRole role) onRoleChange;
   final void Function(AppUser user) onUserUpdated;
   final VoidCallback onLogout;
+  final Future<N8nDispatchResult> Function(String query, {bool isError})? onAskQuery;
+  final Future<AiChatMessage> Function(String query)? onAskUniversalAi;
+  final double totalSpent;
+  final int bookingsCount;
+  final int packedCount;
+  final int totalPackingCount;
+  final List<PackingItem> packingItems;
+  final void Function(String id)? onTogglePacking;
+  final void Function(String name, String category)? onAddPacking;
+  final TripAlarmService? alarmService;
+  final List<TripBooking> bookings;
+  final List<TripExpense> expenses;
+  final String? connectedLeaderName;
+  final void Function(GroupTripSyncPayload payload)? onApplySyncedPayload;
+  final Future<bool> Function()? onRefreshGroupSync;
+  final http.Client? httpClient;
+  final Future<void> Function()? onTriggerSos;
+  final Future<void> Function()? onTestN8nPing;
+  final Future<void> Function()? onTriggerAiCall;
+  final Future<Uint8List?> Function(ImageSource source)? photoPickerOverride;
 
   @override
   State<ExploreTab> createState() => _ExploreTabState();
@@ -42,6 +94,56 @@ class ExploreTab extends StatefulWidget {
 class _ExploreTabState extends State<ExploreTab> {
   final TextEditingController _searchController = TextEditingController();
   int _carouselPage = 0;
+  TripAlarmService? _fallbackAlarmService;
+
+  TripAlarmService get _effectiveAlarmService =>
+      widget.alarmService ?? (_fallbackAlarmService ??= TripAlarmService());
+
+  void _openPackingQuickSheet() {
+    unawaited(
+      showPackingQuickSheet(
+        context: context,
+        destination: widget.trip.destination,
+        packingItems: widget.packingItems,
+        onTogglePacking: widget.onTogglePacking ?? (_) {},
+        onAddPacking: widget.onAddPacking ?? (_, _) {},
+        onOpenAlarmSheet: _openTripAlarmSheet,
+        onOpenFullBookings: () => widget.onNavigateToTab(2),
+      ),
+    );
+  }
+
+  void _openTripAlarmSheet() {
+    unawaited(
+      showTripAlarmSheet(
+        context: context,
+        alarmService: _effectiveAlarmService,
+        destination: widget.trip.destination,
+        packingItems: widget.packingItems,
+        onOpenPackingSheet: _openPackingQuickSheet,
+      ),
+    );
+  }
+
+  void _openGroupSyncSheet({int initialTab = 0}) {
+    unawaited(
+      showGroupSyncSheet(
+        context: context,
+        currentUser: widget.currentUser,
+        trip: widget.trip,
+        bookings: widget.bookings,
+        expenses: widget.expenses,
+        packingItems: widget.packingItems,
+        connectedLeaderName: widget.connectedLeaderName,
+        onApplySyncedPayload: widget.onApplySyncedPayload ?? (_) {},
+        onRefreshFromBackend: widget.onRefreshGroupSync,
+        onOpenSplitTab: () => widget.onNavigateToTab(3, subToolIndex: 0),
+        onOpenBookingsTab: () => widget.onNavigateToTab(2),
+        initialTab: initialTab,
+        httpClient: widget.httpClient,
+      ),
+    );
+  }
 
   static const _destinations = [
     (
@@ -53,7 +155,7 @@ class _ExploreTabState extends State<ExploreTab> {
     (
       title: 'Ujjain',
       subtitle: 'MP · Mahakal Lok',
-      image: 'assets/images/dest_jaipur.jpg',
+      image: 'assets/images/dest_ujjain.jpg',
       preset: 'Ujjain, Madhya Pradesh',
     ),
     (
@@ -65,25 +167,25 @@ class _ExploreTabState extends State<ExploreTab> {
     (
       title: 'Kerala',
       subtitle: 'Backwaters · Lush',
-      image: 'assets/images/dest_goa.jpg',
+      image: 'assets/images/dest_kerala.jpg',
       preset: 'Kerala, India',
     ),
     (
       title: 'Ladakh',
-      subtitle: 'Leh · High Passes',
-      image: 'assets/images/dest_manali.jpg',
+      subtitle: 'Leh · Shanti Stupa',
+      image: 'assets/images/dest_ladakh.jpg',
       preset: 'Ladakh, India',
     ),
     (
       title: 'Udaipur',
-      subtitle: 'Lakes · Heritage',
-      image: 'assets/images/dest_jaipur.jpg',
+      subtitle: 'Lakes · Pichola',
+      image: 'assets/images/dest_udaipur.jpg',
       preset: 'Udaipur, Rajasthan',
     ),
     (
       title: 'Rishikesh',
-      subtitle: 'Ganga · Thrill',
-      image: 'assets/images/hero_journey.jpg',
+      subtitle: 'Ganga · Jhula',
+      image: 'assets/images/dest_rishikesh.jpg',
       preset: 'Rishikesh, Uttarakhand',
     ),
     (
@@ -97,17 +199,11 @@ class _ExploreTabState extends State<ExploreTab> {
   @override
   void dispose() {
     _searchController.dispose();
+    _fallbackAlarmService?.dispose();
     super.dispose();
   }
 
   void _openVoicePromptSheet() {
-    if (widget.role == UserRole.guest) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Guest role is read-only. Switch role to Organizer.')),
-      );
-      return;
-    }
-
     final voiceCtrl = TextEditingController();
 
     void parseAndGenerate(String prompt) {
@@ -228,358 +324,197 @@ class _ExploreTabState extends State<ExploreTab> {
     );
   }
 
-  void _openProfileSheet() {
-    final trip = widget.trip;
-    var activeUser = widget.currentUser;
-    final primaryUser = activeUser.name.isNotEmpty ? activeUser.name : 'Traveler';
-    final upiHandle = activeUser.upiHandle;
-    var activeRole = widget.role;
+  bool _looksLikeQuestion(String text) {
+    final q = text.trim().toLowerCase();
+    if (q.isEmpty) return false;
+    if (q.contains('?')) return true;
+    if (RegExp(r'\d\s*[\+\-\*/\^%]\s*\d').hasMatch(q)) return true;
+    final questionRegex = RegExp(
+      r'\b(hotel|hotels|stay|room|resort|near|nearby|around|within|km|kms|food|restaurant|cafe|scam|weather|rain|pack|packing|budget|split|upi|booking|bookings|itinerary|sos|mcp|rag|app|error|issue|bug|help|suggest|suggestion|best|how|what|which|where|who|when|why|explain|define|meaning|calculate|solve|tell|kya|kaise|kahan|kitna|kitne|kaun|kab|kyu|batao|paas|andar)\b',
+    );
+    if (questionRegex.hasMatch(q)) return true;
+    return q.split(RegExp(r'\s+')).length >= 3;
+  }
 
-    showModalBottomSheet<void>(
+  Future<void> _handleSearchSubmit(String raw) async {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      _openTripPlannerSheet();
+      return;
+    }
+    if (_looksLikeQuestion(trimmed) && (widget.onAskUniversalAi != null || widget.onAskQuery != null)) {
+      await _openAskAnswerSheet(trimmed);
+      return;
+    }
+    _openTripPlannerSheet(trimmed);
+  }
+
+  Future<void> _openAskAnswerSheet(String query) async {
+    final isErr = RegExp(r'\b(error|bug|fail|crash|issue|problem|not working)\b', caseSensitive: false).hasMatch(query);
+    final n8nFuture = widget.onAskQuery != null
+        ? widget.onAskQuery!(query, isError: isErr)
+        : Future<N8nDispatchResult?>.value(null);
+    final aiFuture = widget.onAskUniversalAi != null
+        ? widget.onAskUniversalAi!(query)
+        : Future<AiChatMessage?>.value(null);
+
+    final combinedFuture = Future.wait<dynamic>([n8nFuture, aiFuture]).then(
+      (list) => (n8n: list[0] as N8nDispatchResult?, ai: list[1] as AiChatMessage?),
+    );
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModal) {
-            Color roleColor(UserRole r) => switch (r) {
-                  UserRole.organizer => AppColors.sage,
-                  UserRole.member => AppColors.amber,
-                  UserRole.guest => AppColors.muted,
-                };
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+        padding: EdgeInsets.fromLTRB(22, 16, 22, MediaQuery.of(ctx).padding.bottom + 24),
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: FutureBuilder<({N8nDispatchResult? n8n, AiChatMessage? ai})>(
+          future: combinedFuture,
+          builder: (ctx, snap) {
+            final loading = snap.connectionState == ConnectionState.waiting;
+            final res = snap.data?.n8n;
+            final aiMsg = snap.data?.ai;
+            final answerText = (aiMsg != null && aiMsg.text.isNotEmpty)
+                ? aiMsg.text.replaceAll('**', '')
+                : ((res?.whatsappPreview != null && res!.whatsappPreview!.isNotEmpty)
+                    ? res.whatsappPreview!
+                    : (res?.rawBody ?? ''));
 
-            return Container(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.86),
-              padding: EdgeInsets.fromLTRB(
-                22,
-                14,
-                22,
-                MediaQuery.of(ctx).padding.bottom + 22,
-              ),
-              decoration: const BoxDecoration(
-                color: AppColors.card,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Center(
                     child: Container(
                       width: 40,
                       height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 28,
-                            backgroundColor: AppColors.sage,
-                            child: Text(
-                              primaryUser[0].toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: 1,
-                            bottom: 1,
-                            child: Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: roleColor(activeRole),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 2),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              primaryUser,
-                              style: const TextStyle(
-                                color: AppColors.ink,
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                fontFamily: 'serif',
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Travora ID · $upiHandle',
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SoftPillBadge(
-                        label: activeRole.label,
-                        color: roleColor(activeRole),
-                        icon: Icons.verified_user_outlined,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Active Access Role',
-                    style: TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: UserRole.values.map((r) {
-                      final selected = r == activeRole;
-                      return Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(right: r == UserRole.guest ? 0 : 8),
-                          child: InkWell(
-                            onTap: () {
-                              setModal(() => activeRole = r);
-                              widget.onRoleChange(r);
-                            },
-                            borderRadius: BorderRadius.circular(999),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              decoration: BoxDecoration(
-                                color: selected ? AppColors.sage : AppColors.bg,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: selected ? AppColors.sage : AppColors.border,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                r.label,
-                                style: TextStyle(
-                                  color: selected ? Colors.white : AppColors.ink,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
-                  CleanCard(
-                    padding: const EdgeInsets.all(14),
-                    backgroundColor: AppColors.bg,
-                    borderRadius: 18,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              trip.destination,
-                              style: const TextStyle(
-                                color: AppColors.ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              '₹${trip.totalBudget.toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                color: AppColors.sage,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${trip.days} Days · ${trip.vibe} · ${trip.weatherStatus}',
-                          style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: trip.members.asMap().entries.map((entry) {
-                            final idx = entry.key;
-                            final member = entry.value;
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircleAvatar(
-                                    radius: 9,
-                                    backgroundColor: idx == 0 ? AppColors.sage : const Color(0xFF7B9B7E),
-                                    child: Text(
-                                      member[0],
-                                      style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    idx == 0 ? '$member (You)' : member,
-                                    style: const TextStyle(color: AppColors.ink, fontSize: 11, fontWeight: FontWeight.w600),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.sageSoft,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.sage, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'WhatsApp: ${activeUser.formattedPhone}',
-                                style: const TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                              const Text(
-                                'Receives search briefs, scam & error alerts via n8n',
-                                style: TextStyle(color: AppColors.muted, fontSize: 10.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Switch.adaptive(
-                          value: activeUser.whatsappAlertsEnabled,
-                          activeTrackColor: AppColors.sage,
-                          onChanged: (v) {
-                            final updated = activeUser.copyWith(whatsappAlertsEnabled: v);
-                            setModal(() => activeUser = updated);
-                            widget.onUserUpdated(updated);
-                          },
-                        ),
-                      ],
+                      decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(999)),
                     ),
                   ),
                   const SizedBox(height: 14),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.ink,
-                            side: const BorderSide(color: AppColors.border),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                          ),
-                          icon: const Icon(Icons.confirmation_number_outlined, size: 17),
-                          label: const Text('Bookings', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            widget.onNavigateToTab(2);
-                          },
-                        ),
+                      const Text(
+                        'TripCraft n8n Answer',
+                        style: TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w800, fontFamily: 'serif'),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.ink,
-                            side: const BorderSide(color: AppColors.border),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                          ),
-                          icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
-                          label: const Text('Split & UPI', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            widget.onNavigateToTab(3, subToolIndex: 0);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.sage,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                          ),
-                          icon: const Icon(Icons.auto_awesome, size: 16),
-                          label: const Text('AI Hub', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            widget.onNavigateToTab(3, subToolIndex: 2);
-                          },
-                        ),
+                      SoftPillBadge(
+                        label: loading
+                            ? 'Searching...'
+                            : (res?.whatsappSent == true
+                                ? 'Sent to WhatsApp'
+                                : (aiMsg?.sourceLabel ?? 'n8n Reply')),
+                        color: res?.whatsappSent == true ? AppColors.emerald : AppColors.sage,
+                        icon: Icons.auto_awesome_rounded,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
+                  Text('Q: "$query"', style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(child: CircularProgressIndicator(color: AppColors.sage)),
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.bg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: (res?.success == true || aiMsg != null) ? AppColors.sage : AppColors.amber),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (res != null) ...[
+                            Text(
+                              res.message,
+                              style: TextStyle(
+                                color: res.success ? AppColors.sage : AppColors.amber,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          Text(
+                            answerText,
+                            style: const TextStyle(color: AppColors.ink, fontSize: 12.5, height: 1.45),
+                          ),
+                          if (res != null && !res.whatsappSent && answerText.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.sageDark,
+                                  side: const BorderSide(color: AppColors.sage),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                                ),
+                                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 15),
+                                label: const Text('Save / Open in WhatsApp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                onPressed: () => N8nWebhookService.openWhatsAppFallback(
+                                  phone: widget.currentUser.whatsappPhone,
+                                  text: answerText,
+                                  customWaMeUrl: res.whatsappWaMeUrl,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
-                    child: OutlinedButton.icon(
-                      key: const Key('logout_switch_user_button'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.coral,
-                        side: BorderSide(color: AppColors.coral.withValues(alpha: 0.4)),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.sage,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                       ),
-                      icon: const Icon(Icons.logout_rounded, size: 16),
-                      label: const Text(
-                        'Switch User / Change Mobile Number',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        widget.onLogout();
-                      },
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ],
-                ),
               ),
             );
           },
-        );
-      },
+        ),
+      ),
+    );
+  }
+
+  void _openProfileSheet() {
+    showProfileHubSheet(
+      context: context,
+      currentUser: widget.currentUser,
+      trip: widget.trip,
+      role: widget.role,
+      totalSpent: widget.totalSpent,
+      bookingsCount: widget.bookingsCount,
+      packedCount: widget.packedCount,
+      totalPackingCount: widget.totalPackingCount,
+      onRoleChange: widget.onRoleChange,
+      onUserUpdated: widget.onUserUpdated,
+      onNavigateToTab: widget.onNavigateToTab,
+      onLogout: widget.onLogout,
+      onTriggerSos: widget.onTriggerSos,
+      onTestN8nPing: widget.onTestN8nPing,
+      onTriggerAiCall: widget.onTriggerAiCall,
+      photoPickerOverride: widget.photoPickerOverride,
     );
   }
 
@@ -604,32 +539,10 @@ class _ExploreTabState extends State<ExploreTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        PopupMenuButton<UserRole>(
-                          color: AppColors.card,
-                          onSelected: widget.onRoleChange,
-                          itemBuilder: (_) => UserRole.values
-                              .map(
-                                (r) => PopupMenuItem(
-                                  value: r,
-                                  child: Text('Role: ${r.label}', style: const TextStyle(color: AppColors.ink, fontSize: 13)),
-                                ),
-                              )
-                              .toList(),
-                          child: Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.92),
-                              shape: BoxShape.circle,
-                              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10)],
-                            ),
-                            child: const Icon(Icons.menu_rounded, color: AppColors.ink, size: 20),
-                          ),
-                        ),
                         Tooltip(
-                          message: '$primaryUser · ${widget.role.label}',
+                          message: primaryUser,
                           child: InkWell(
                             key: const Key('profile_avatar_button'),
                             onTap: _openProfileSheet,
@@ -640,33 +553,42 @@ class _ExploreTabState extends State<ExploreTab> {
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.94),
                                 shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.border),
-                                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10)],
+                                border: Border.all(
+                                  color: widget.currentUser.avatarBytes != null
+                                      ? AppColors.sage
+                                      : AppColors.border,
+                                  width: widget.currentUser.avatarBytes != null ? 1.6 : 1,
+                                ),
+                                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 12)],
                               ),
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
-                                  const CircleAvatar(
-                                    radius: 16,
-                                    backgroundColor: AppColors.sageSoft,
-                                    child: Icon(
-                                      Icons.person_rounded,
-                                      color: AppColors.sage,
-                                      size: 20,
-                                    ),
+                                  CircleAvatar(
+                                    radius: 17,
+                                    backgroundColor: AppColors.sage,
+                                    backgroundImage: widget.currentUser.avatarBytes != null
+                                        ? MemoryImage(widget.currentUser.avatarBytes!)
+                                        : null,
+                                    child: widget.currentUser.avatarBytes == null
+                                        ? Text(
+                                            primaryUser[0].toUpperCase(),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          )
+                                        : null,
                                   ),
                                   Positioned(
-                                    right: 4,
-                                    bottom: 4,
+                                    right: 2,
+                                    bottom: 2,
                                     child: Container(
-                                      width: 10,
-                                      height: 10,
+                                      width: 11,
+                                      height: 11,
                                       decoration: BoxDecoration(
-                                        color: widget.role == UserRole.organizer
-                                            ? AppColors.emerald
-                                            : widget.role == UserRole.member
-                                                ? AppColors.amber
-                                                : AppColors.muted,
+                                        color: AppColors.emerald,
                                         shape: BoxShape.circle,
                                         border: Border.all(color: Colors.white, width: 1.8),
                                       ),
@@ -704,6 +626,7 @@ class _ExploreTabState extends State<ExploreTab> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
+                          key: const Key('home_search_input'),
                           controller: _searchController,
                           style: const TextStyle(color: AppColors.ink, fontSize: 13),
                           textInputAction: TextInputAction.search,
@@ -713,13 +636,12 @@ class _ExploreTabState extends State<ExploreTab> {
                             border: InputBorder.none,
                             isDense: true,
                           ),
-                          onSubmitted: (val) => _openTripPlannerSheet(val.trim().isEmpty ? null : val.trim()),
+                          onSubmitted: _handleSearchSubmit,
                         ),
                       ),
                       InkWell(
-                        onTap: () => _openTripPlannerSheet(
-                          _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-                        ),
+                        key: const Key('home_search_submit'),
+                        onTap: () => _handleSearchSubmit(_searchController.text),
                         borderRadius: BorderRadius.circular(999),
                         child: Container(
                           width: 36,
@@ -898,61 +820,92 @@ class _ExploreTabState extends State<ExploreTab> {
 
         const SizedBox(height: 18),
 
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Text('Quick Actions', style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Flexible(
+                child: Text(
+                  'Live Trip Pulse',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () => widget.onNavigateToTab(1),
+                child: SoftPillBadge(
+                  icon: widget.trip.isDisruptionActive
+                      ? Icons.thunderstorm_outlined
+                      : Icons.verified_user_outlined,
+                  label: widget.trip.isDisruptionActive
+                      ? 'Weather Alert'
+                      : 'Weather Shield ON',
+                  color: widget.trip.isDisruptionActive ? AppColors.amber : AppColors.sage,
+                  backgroundColor: widget.trip.isDisruptionActive
+                      ? AppColors.amber.withValues(alpha: 0.12)
+                      : AppColors.sageSoft,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: [
-              _QuickActionTile(icon: Icons.auto_awesome_outlined, label: 'AI Itinerary', onTap: () => _openTripPlannerSheet()),
-              const SizedBox(width: 10),
-              _QuickActionTile(icon: Icons.route_outlined, label: 'Smart Route', onTap: () => widget.onNavigateToTab(1)),
-              const SizedBox(width: 10),
-              _QuickActionTile(icon: Icons.account_balance_wallet_outlined, label: 'Split & Pay', onTap: () => widget.onNavigateToTab(3, subToolIndex: 0)),
-              const SizedBox(width: 10),
-              _QuickActionTile(icon: Icons.menu_book_outlined, label: 'Scam Guide', onTap: () => widget.onNavigateToTab(3, subToolIndex: 1)),
+              _PulseActionPill(
+                icon: Icons.backpack_outlined,
+                label: 'Packing ${widget.packedCount}/${widget.totalPackingCount}',
+                onTap: _openPackingQuickSheet,
+              ),
+              const SizedBox(width: 8),
+              ListenableBuilder(
+                listenable: _effectiveAlarmService,
+                builder: (context, _) {
+                  final nextAlarm = _effectiveAlarmService.nextUpcomingEntry;
+                  return _PulseActionPill(
+                    icon: nextAlarm != null ? Icons.alarm_on_rounded : Icons.alarm_add_outlined,
+                    label: nextAlarm != null
+                        ? TripAlarmService.formatTime(nextAlarm.triggerAt)
+                        : 'Alarm',
+                    accentColor: nextAlarm != null ? AppColors.amber : AppColors.sage,
+                    onTap: _openTripAlarmSheet,
+                  );
+                },
+              ),
+              const SizedBox(width: 8),
+              _PulseActionPill(
+                icon: Icons.shield_outlined,
+                label: 'Safe SOS',
+                accentColor: AppColors.coral,
+                onTap: () {
+                  if (widget.onTriggerSos != null) {
+                    widget.onTriggerSos!.call();
+                  } else {
+                    widget.onNavigateToTab(1);
+                  }
+                },
+              ),
             ],
           ),
         ),
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
 
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: GestureDetector(
-            onTap: () => widget.onNavigateToTab(3, subToolIndex: 2),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: const LinearGradient(colors: [Color(0xFFE7EFE8), Color(0xFFF3F6F2)]),
-                border: Border.all(color: const Color(0xFFD7E3D8)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                    child: const Icon(Icons.smart_toy_outlined, color: AppColors.sage, size: 24),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Let AI craft your perfect trip', style: TextStyle(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w700)),
-                        SizedBox(height: 2),
-                        Text('Personalized · n8n Weather Shield · MCP Ready', style: TextStyle(color: AppColors.muted, fontSize: 11)),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, color: AppColors.sage),
-                ],
-              ),
-            ),
+          child: _ActiveTripSnapshotCard(
+            trip: widget.trip,
+            totalSpent: widget.totalSpent,
+            bookingsCount: widget.bookingsCount,
+            connectedLeaderName: widget.connectedLeaderName,
+            onOpenItinerary: () => widget.onNavigateToTab(1),
+            onOpenScamGuide: () => widget.onNavigateToTab(3, subToolIndex: 1),
+            onOpenGroupSync: () => _openGroupSyncSheet(),
           ),
         ),
       ],
@@ -960,35 +913,282 @@ class _ExploreTabState extends State<ExploreTab> {
   }
 }
 
-class _QuickActionTile extends StatelessWidget {
-  const _QuickActionTile({required this.icon, required this.label, required this.onTap});
+class _PulseActionPill extends StatelessWidget {
+  const _PulseActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.accentColor = AppColors.sage,
+  });
+
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final Color accentColor;
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         child: CleanCard(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-          borderRadius: 16,
-          child: Column(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          borderRadius: 14,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: AppColors.sage, size: 22),
-              const SizedBox(height: 7),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.ink, fontSize: 10.5, fontWeight: FontWeight.w600),
+              Icon(icon, color: accentColor, size: 16),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accentColor == AppColors.coral ? AppColors.coral : AppColors.ink,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ActiveTripSnapshotCard extends StatelessWidget {
+  const _ActiveTripSnapshotCard({
+    required this.trip,
+    required this.totalSpent,
+    required this.bookingsCount,
+    this.connectedLeaderName,
+    required this.onOpenItinerary,
+    required this.onOpenScamGuide,
+    required this.onOpenGroupSync,
+  });
+
+  final TripPlan trip;
+  final double totalSpent;
+  final int bookingsCount;
+  final String? connectedLeaderName;
+  final VoidCallback onOpenItinerary;
+  final VoidCallback onOpenScamGuide;
+  final VoidCallback onOpenGroupSync;
+
+  @override
+  Widget build(BuildContext context) {
+    final nextActivity = trip.activities.isNotEmpty ? trip.activities.first : null;
+    final budgetRatio = trip.totalBudget > 0
+        ? (totalSpent / trip.totalBudget).clamp(0.0, 1.0)
+        : 0.0;
+    final isOverBudget = totalSpent > trip.totalBudget && trip.totalBudget > 0;
+
+    return CleanCard(
+      padding: const EdgeInsets.all(15),
+      borderRadius: 20,
+      backgroundColor: const Color(0xFFF3F6F2),
+      borderColor: const Color(0xFFD7E3D8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.explore_outlined, color: AppColors.sage, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      trip.destination.trim().isEmpty ? 'No Active Trip Yet' : trip.destination,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      trip.destination.trim().isEmpty
+                          ? 'Plan or add your first trip & bookings'
+                          : '${trip.days} Days · ${trip.vibe} · $bookingsCount bookings',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '₹${totalSpent.toStringAsFixed(0)}',
+                    style: TextStyle(
+                      color: isOverBudget ? AppColors.coral : AppColors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'of ₹${trip.totalBudget.toStringAsFixed(0)}',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 10),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: budgetRatio,
+              minHeight: 5,
+              backgroundColor: Colors.white,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                isOverBudget ? AppColors.coral : AppColors.sage,
+              ),
+            ),
+          ),
+          if (nextActivity != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.schedule_rounded, size: 15, color: AppColors.sage),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      'Next (Day ${nextActivity.day} · ${nextActivity.timeSlot}): ${nextActivity.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: onOpenGroupSync,
+            borderRadius: BorderRadius.circular(13),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: AppColors.sage.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.groups_2_outlined, size: 16, color: AppColors.sage),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      connectedLeaderName != null
+                          ? 'Synced · Leader: $connectedLeaderName (${trip.members.length})'
+                          : 'Group (${trip.members.length}) · Leader: ${trip.members.isNotEmpty ? trip.members.first : 'You'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.sageSoft,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.qr_code_scanner_rounded, size: 13, color: AppColors.sageDark),
+                        SizedBox(width: 4),
+                        Text(
+                          'QR / Scan',
+                          style: TextStyle(
+                            color: AppColors.sageDark,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onOpenScamGuide,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.ink,
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: AppColors.border),
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.menu_book_outlined, size: 15, color: AppColors.sage),
+                  label: const Text(
+                    'Scam Guide',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onOpenItinerary,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.sage,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.route_outlined, size: 15),
+                  label: const Text(
+                    "Today's Plan",
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

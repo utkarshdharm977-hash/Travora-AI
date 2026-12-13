@@ -15,15 +15,9 @@ void showTripPlannerSheet({
   required UserRole role,
   required TripPlan currentTrip,
   required TripPlanSubmitCallback onGenerateNewTrip,
+  VoidCallback? onRemoveDestination,
   String? initialDestination,
 }) {
-  if (role == UserRole.guest) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Guest role is read-only. Switch role to Organizer.')),
-    );
-    return;
-  }
-
   final startingDest = (initialDestination != null && initialDestination.trim().isNotEmpty)
       ? initialDestination.trim()
       : currentTrip.destination;
@@ -34,6 +28,7 @@ void showTripPlannerSheet({
   String vibe = TripSeedData.availableVibes.contains(currentTrip.vibe)
       ? currentTrip.vibe
       : TripSeedData.availableVibes.first;
+  final canRemove = onRemoveDestination != null && currentTrip.destination.trim().isNotEmpty;
 
   showModalBottomSheet<void>(
     context: context,
@@ -70,10 +65,10 @@ void showTripPlannerSheet({
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
+                      const Text(
                         'Plan Any Destination',
                         style: TextStyle(
                           color: AppColors.ink,
@@ -82,7 +77,40 @@ void showTripPlannerSheet({
                           fontFamily: 'serif',
                         ),
                       ),
-                      SoftPillBadge(label: 'RAG + MCP', color: AppColors.sage),
+                      if (canRemove)
+                        InkWell(
+                          key: const Key('remove_destination_button'),
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            onRemoveDestination();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.coral.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.coral.withValues(alpha: 0.4)),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.delete_outline_rounded, size: 14, color: AppColors.coral),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Remove',
+                                  style: TextStyle(
+                                    color: AppColors.coral,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        const SoftPillBadge(label: 'RAG + MCP', color: AppColors.sage),
                     ],
                   ),
                   const SizedBox(height: 4),

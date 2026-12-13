@@ -46,6 +46,27 @@ class TripSeedData {
     'Budget Backpack',
   ];
 
+  static TripPlan createEmptyTrip({String memberName = 'Traveler'}) {
+    final cleanMember = memberName.trim().isEmpty ? 'Traveler' : memberName.trim();
+    return TripPlan(
+      id: 'TRIP-USER-${DateTime.now().millisecondsSinceEpoch}',
+      destination: '',
+      vibe: '',
+      days: 0,
+      totalBudget: 0,
+      members: [cleanMember],
+      weatherStatus: 'No destination selected',
+      weatherRiskScore: 0,
+      isDisruptionActive: false,
+      distanceKm: 0,
+      temperatureC: 0,
+      airportCode: '---',
+      stayName: '',
+      flightDuration: '',
+      activities: const [],
+    );
+  }
+
   static TripPlan createInitialTrip() {
     final goa = DestinationCatalog.profiles['goa']!;
     return TripPlan(
@@ -243,42 +264,42 @@ class TripSeedData {
 
   static String imageForDestination(String destination, {ActivityCategory? category}) {
     final l = destination.toLowerCase();
-    if (l.contains('manali') ||
-        l.contains('ladakh') ||
-        l.contains('shimla') ||
-        l.contains('kashmir') ||
-        l.contains('coorg') ||
-        l.contains('ooty') ||
-        l.contains('darjeeling') ||
-        l.contains('spiti') ||
-        l.contains('nainital') ||
-        l.contains('rishikesh')) {
-      return category == ActivityCategory.food ? 'assets/images/hero_journey.jpg' : 'assets/images/dest_manali.jpg';
+    if (l.contains('ujjain') || l.contains('mahakal')) return 'assets/images/dest_ujjain.jpg';
+    if (l.contains('kerala') || l.contains('alleppey') || l.contains('munnar') || l.contains('kochi')) {
+      return 'assets/images/dest_kerala.jpg';
+    }
+    if (l.contains('ladakh') || l.contains('leh') || l.contains('pangong') || l.contains('spiti')) {
+      return 'assets/images/dest_ladakh.jpg';
+    }
+    if (l.contains('udaipur') || l.contains('pichola')) return 'assets/images/dest_udaipur.jpg';
+    if (l.contains('rishikesh') || l.contains('haridwar')) return 'assets/images/dest_rishikesh.jpg';
+    if (l.contains('varanasi') || l.contains('banaras') || l.contains('kashi')) {
+      return 'assets/images/dest_varanasi.jpg';
+    }
+    if (l.contains('kashmir') || l.contains('srinagar') || l.contains('gulmarg')) {
+      return 'assets/images/dest_kashmir.jpg';
+    }
+    if (l.contains('shimla') || l.contains('nainital') || l.contains('mussoorie') || l.contains('darjeeling') || l.contains('ooty')) {
+      return 'assets/images/dest_shimla.jpg';
+    }
+    if (l.contains('agra') || l.contains('taj')) return 'assets/images/dest_agra.jpg';
+    if (l.contains('delhi')) return 'assets/images/dest_delhi.jpg';
+    if (l.contains('mumbai')) return 'assets/images/dest_mumbai.jpg';
+    if (l.contains('amritsar')) return 'assets/images/dest_amritsar.jpg';
+    if (l.contains('manali') || l.contains('coorg') || l.contains('gangtok')) {
+      return 'assets/images/dest_manali.jpg';
     }
     if (l.contains('jaipur') ||
-        l.contains('udaipur') ||
-        l.contains('varanasi') ||
-        l.contains('ujjain') ||
-        l.contains('indore') ||
-        l.contains('bhopal') ||
-        l.contains('delhi') ||
-        l.contains('agra') ||
         l.contains('jodhpur') ||
         l.contains('jaisalmer') ||
-        l.contains('amritsar') ||
         l.contains('hampi') ||
+        l.contains('indore') ||
+        l.contains('bhopal') ||
         l.contains('pune')) {
-      return category == ActivityCategory.picnic || category == ActivityCategory.adventure
-          ? 'assets/images/hero_journey.jpg'
-          : 'assets/images/dest_jaipur.jpg';
+      return 'assets/images/dest_jaipur.jpg';
     }
-    if (l.contains('goa') ||
-        l.contains('kerala') ||
-        l.contains('andaman') ||
-        l.contains('gokarna') ||
-        l.contains('pondicherry') ||
-        l.contains('mumbai')) {
-      return category == ActivityCategory.heritage ? 'assets/images/hero_journey.jpg' : 'assets/images/dest_goa.jpg';
+    if (l.contains('goa') || l.contains('andaman') || l.contains('pondicherry') || l.contains('gokarna')) {
+      return 'assets/images/dest_goa.jpg';
     }
     return category == ActivityCategory.adventure || category == ActivityCategory.picnic
         ? 'assets/images/dest_manali.jpg'
@@ -838,6 +859,36 @@ class TripSeedData {
         sourceRef: 'rag/kashmir_shield.md · 96% match',
         tags: ['kashmir', 'gulmarg', 'gondola', 'shikara', 'scam'],
       ),
+      InsiderGuide(
+        id: 'rag-13',
+        destination: 'India',
+        title: 'UPI Refund / Cashback QR & PIN Trap',
+        type: 'SCAM_ALERT',
+        summary: 'Fake hotel/cab support agents send a QR or UPI Collect request claiming you must enter PIN to receive a refund.',
+        actionAdvice: 'NEVER enter UPI PIN or scan QR to receive money; call 1930 Cyber Fraud Helpline immediately.',
+        sourceRef: 'rag/npci_upi_shield.md · 99% match',
+        tags: ['upi', 'qr', 'refund', 'pin', 'advance', 'cyber', '1930'],
+      ),
+      InsiderGuide(
+        id: 'rag-14',
+        destination: 'India',
+        title: 'Original Aadhaar / Passport Deposit Rule (UIDAI)',
+        type: 'PERMIT_RULE',
+        summary: 'Bike/scooter renters often demand original Aadhaar or Passport as security deposit, risking identity theft.',
+        actionAdvice: 'Provide UIDAI Masked Aadhaar (last 4 digits) or watermarked DigiLocker copy + refundable UPI deposit with receipt.',
+        sourceRef: 'rag/uidai_id_shield.md · 98% match',
+        tags: ['aadhar', 'aadhaar', 'passport', 'id', 'scooter', 'deposit', 'rental'],
+      ),
+      InsiderGuide(
+        id: 'rag-15',
+        destination: 'Goa',
+        title: 'GoaMiles App vs Unmetered Airport / Beach Cabs',
+        type: 'HIDDEN_GEM',
+        summary: 'Unmetered cabs outside Calangute, Baga & Mopa/Dabolim often quote 2x–3x standard per-km fares at night.',
+        actionAdvice: 'Compare quote against GoaMiles official app or Prepaid Taxi counter before boarding.',
+        sourceRef: 'rag/goa_transit_fares.md · 96% match',
+        tags: ['goa', 'taxi', 'cab', 'goamiles', 'airport', 'calangute', 'overcharge'],
+      ),
     ];
   }
 
@@ -892,5 +943,107 @@ class TripSeedData {
       insiderTip: 'Indoor backup activated automatically via n8n + OpenClaw storm rule.',
       isSwappedForWeather: true,
     );
+  }
+
+  static List<TripBooking> bookingsForTrip(TripPlan trip) {
+    final dest = trip.destination;
+    final lower = dest.toLowerCase();
+    final city = dest.split(',').first.trim();
+    final travelers = trip.members.length;
+    final rooms = (travelers / 2).ceil().clamp(1, 4);
+    final nights = (trip.days - 1).clamp(1, 14);
+
+    // Stay Recommendation / Voucher
+    final stay = TripBooking(
+      id: 'bk-stay-${trip.id}',
+      type: BookingType.stay,
+      title: trip.stayName,
+      provider: lower.contains('goa') || lower.contains('udaipur') ? 'Airbnb Verified' : 'MakeMyTrip Stay',
+      pnrOrRef: 'MMT-${849200 + city.length * 13}',
+      status: 'Confirmed',
+      dateLabel: '$nights Nights · $travelers Guests',
+      departureTime: 'Check-in 01:00 PM',
+      arrivalTime: 'Check-out 11:00 AM',
+      durationLabel: '$nights Nights',
+      originCode: trip.airportCode,
+      originCity: city,
+      destCode: trip.airportCode,
+      destCity: city,
+      seatOrRoom: '$rooms Deluxe ${rooms == 1 ? 'Room' : 'Rooms'} · Breakfast incl.',
+      gateOrTerminal: 'Pay at Hotel / Prepaid',
+      locationQuery: '${trip.stayName}, $dest',
+      priceInr: (nights * rooms * 2400).toDouble(),
+      notes: 'Free cancellation up to 24h prior. Carry valid Govt ID for all $travelers guests.',
+    );
+
+    // Local Mobility / Transfer
+    final transfer = TripBooking(
+      id: 'bk-transfer-${trip.id}',
+      type: BookingType.transfer,
+      title: lower.contains('goa')
+          ? 'Airport Cab + 2x Activa 6G Rental'
+          : lower.contains('ladakh')
+              ? 'Leh Airport Cab & Royal Enfield Pass'
+              : lower.contains('ujjain')
+                  ? 'E-Rickshaw & Corridor Shuttle Pass'
+                  : '$city Arrival Cab Pickup',
+      provider: lower.contains('goa') ? 'GoaMiles Verified' : 'Local Union Pre-Paid',
+      pnrOrRef: lower.contains('goa') ? 'GM-30921' : 'TRV-CAB-402',
+      status: 'Scheduled',
+      dateLabel: 'Day 1 Arrival',
+      departureTime: '11:00 AM',
+      arrivalTime: 'Drop at Stay',
+      durationLabel: '35 mins',
+      originCode: trip.airportCode,
+      originCity: city,
+      destCode: 'STAY',
+      destCity: trip.stayName,
+      seatOrRoom: lower.contains('goa') ? '4-Seater + 2 Scooters' : '4-Seater Sedan',
+      gateOrTerminal: 'Arrival Gate Pickup',
+      locationQuery: '${trip.stayName}, $dest',
+      priceInr: lower.contains('goa') ? 2400 : (lower.contains('ujjain') ? 400 : 950),
+      notes: lower.contains('goa')
+          ? 'Driving License required for two-wheelers. Take 360° video before pickup.'
+          : 'Pre-agreed union tariff; driver details shared 2h before arrival.',
+    );
+
+    // Key Permit / Activity E-Pass
+    final pass = TripBooking(
+      id: 'bk-pass-${trip.id}',
+      type: BookingType.pass,
+      title: lower.contains('ujjain')
+          ? 'Mahakaleshwar Darshan & Bhasma Aarti E-Pass'
+          : lower.contains('ladakh')
+              ? 'Leh-Ladakh Inner Line Permit (ILP)'
+              : lower.contains('manali')
+                  ? 'Atal Tunnel & Rohtang NGT Permit'
+                  : lower.contains('jaipur')
+                      ? 'Composite Heritage Fort & Palace Pass'
+                      : '$city Top Spots Entry E-Pass',
+      provider: lower.contains('ujjain')
+          ? 'Shri Mahakaleshwar Trust'
+          : lower.contains('ladakh')
+              ? 'LAHDCLeh Portal'
+              : 'State Tourism Portal',
+      pnrOrRef: 'PASS-${city.substring(0, city.length.clamp(0, 3)).toUpperCase()}-2026',
+      status: lower.contains('ladakh') || lower.contains('ujjain') ? 'Permit Ready' : 'Active Pass',
+      dateLabel: 'Day 2 · Morning',
+      departureTime: lower.contains('ujjain') ? '04:00 AM' : '09:00 AM',
+      arrivalTime: 'Valid All Day',
+      durationLabel: 'Group of $travelers',
+      originCode: trip.airportCode,
+      originCity: city,
+      destCode: 'PASS',
+      destCity: city,
+      seatOrRoom: '$travelers Travelers Linked',
+      gateOrTerminal: 'QR Gate Entry',
+      locationQuery: trip.activities.isNotEmpty ? '${trip.activities.first.title}, $dest' : dest,
+      priceInr: lower.contains('ujjain') ? 250 : (lower.contains('ladakh') ? travelers * 400.0 : 550),
+      notes: lower.contains('ujjain')
+          ? 'Traditional attire mandatory for Bhasma Aarti. Carry printed/PDF QR & Aadhaar.'
+          : 'Keep downloaded offline QR + original Govt ID ready at checkpoint.',
+    );
+
+    return [stay, transfer, pass];
   }
 }

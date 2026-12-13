@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
@@ -63,6 +64,114 @@ class PlaceMediaService {
   };
 
   static final Map<String, PlaceReviewBundle> _cache = {};
+  static final Map<String, String?> _thumbCache = {};
+  static final Map<String, Future<String?>> _thumbInFlight = {};
+  static int _activeThumbSlots = 0;
+  static final List<Completer<void>> _thumbWaiters = [];
+
+  static Future<void> _acquireThumbSlot() async {
+    if (_activeThumbSlots < 2) {
+      _activeThumbSlots++;
+      return;
+    }
+    final waiter = Completer<void>();
+    _thumbWaiters.add(waiter);
+    await waiter.future;
+  }
+
+  static void _releaseThumbSlot() {
+    if (_thumbWaiters.isNotEmpty) {
+      final next = _thumbWaiters.removeAt(0);
+      if (!next.isCompleted) next.complete();
+    } else if (_activeThumbSlots > 0) {
+      _activeThumbSlots--;
+    }
+  }
+
+  static List<String> buildThumbnailQueries(String rawQuery, {String? cityHint}) {
+    final cleaned = cleanPlaceTitle(rawQuery);
+    final city = (cityHint ?? '').split(',').first.trim();
+    final words = cleaned.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final cityLower = city.toLowerCase();
+    final nonCityWords = words.where((w) => w.toLowerCase() != cityLower).toList();
+
+    final candidates = <String>[];
+    void addCandidate(String q) {
+      final norm = q.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (norm.isNotEmpty && !candidates.any((e) => e.toLowerCase() == norm.toLowerCase())) {
+        candidates.add(norm);
+      }
+    }
+
+    if (city.isNotEmpty && nonCityWords.length >= 2) {
+      addCandidate('${nonCityWords.take(2).join(' ')} $city');
+    }
+    addCandidate(cleaned);
+    if (city.isNotEmpty && nonCityWords.isNotEmpty) {
+      addCandidate('${nonCityWords.first} $city');
+    }
+
+    final lower = rawQuery.toLowerCase();
+    if (lower.contains('shipra')) addCandidate('Shipra River ${city.isEmpty ? 'Ujjain' : city}');
+    if (lower.contains('ganga')) addCandidate('Ganga ${city.isEmpty ? '' : city}');
+    if (lower.contains('beas')) addCandidate('Beas River ${city.isEmpty ? 'Manali' : city}');
+
+    return candidates;
+  }
+
+  static Future<String?> fetchBestThumbnailUrl(
+    String query, {
+    String? cityHint,
+    http.Client? client,
+  }) {
+    final key = '${query.trim()}|${cityHint ?? ''}'.toLowerCase();
+    if (query.trim().isEmpty) return Future.value(null);
+    if (_thumbCache.containsKey(key)) return Future.value(_thumbCache[key]);
+    if (_thumbInFlight.containsKey(key)) return _thumbInFlight[key]!;
+
+    final future = () async {
+      final useSlot = client == null;
+      if (useSlot) await _acquireThumbSlot();
+
+      final httpClient = client ?? http.Client();
+      final shouldClose = client == null;
+      try {
+        final candidates = buildThumbnailQueries(query, cityHint: cityHint);
+        for (final q in candidates) {
+          final commons = await _fetchCommonsPhotos(httpClient, q, 'Wikimedia Commons');
+          if (commons.isNotEmpty) {
+            _thumbCache[key] = commons.first.thumbUrl;
+            return commons.first.thumbUrl;
+          }
+        }
+
+        // Fallback to Wikipedia ONLY if page is the specific place (not generic city page)
+        final city = (cityHint ?? '').split(',').first.trim().toLowerCase();
+        final wiki = await _fetchWikiInfoAndImage(httpClient, candidates.first);
+        if (wiki.photo != null) {
+          final wikiTitle = wiki.photo!.title.toLowerCase();
+          final isGenericCity = city.isNotEmpty && wikiTitle == city && query.trim().toLowerCase() != city;
+          if (!isGenericCity) {
+            _thumbCache[key] = wiki.photo!.thumbUrl;
+            return wiki.photo!.thumbUrl;
+          }
+        }
+
+        _thumbCache[key] = null;
+        return null;
+      } catch (_) {
+        _thumbCache[key] = null;
+        return null;
+      } finally {
+        _thumbInFlight.remove(key);
+        if (shouldClose) httpClient.close();
+        if (useSlot) _releaseThumbSlot();
+      }
+    }();
+
+    _thumbInFlight[key] = future;
+    return future;
+  }
 
   static String cleanPlaceTitle(String rawTitle) {
     var s = rawTitle.split('&').first.trim();
@@ -102,17 +211,32 @@ class PlaceMediaService {
     final youtubeSearchUrl = 'https://www.youtube.com/results?search_query=$ytQuery';
 
     try {
+      final queries = buildThumbnailQueries('$cleanedTitle $city', cityHint: city);
+      final primaryQuery = queries.first;
       final results = await Future.wait<dynamic>([
-        _fetchCommonsPhotos(httpClient, '$cleanedTitle $city', 'Wikimedia Commons'),
-        _fetchWikiInfoAndImage(httpClient, '$cleanedTitle $city'),
-        _fetchCommonsVideos(httpClient, '$cleanedTitle $city'),
+        _fetchCommonsPhotos(httpClient, primaryQuery, 'Wikimedia Commons'),
+        _fetchWikiInfoAndImage(httpClient, primaryQuery),
+        _fetchCommonsVideos(httpClient, primaryQuery),
         _fetchYouTubeVideos(httpClient, '$cleanedTitle $city'),
       ]);
 
       final photos = <PlacePhoto>[...(results[0] as List<PlacePhoto>)];
       final wikiResult = results[1] as _WikiResult;
-      if (wikiResult.photo != null && !photos.any((p) => p.fullUrl == wikiResult.photo!.fullUrl)) {
+      if (wikiResult.photo != null &&
+          wikiResult.photo!.title.toLowerCase() != city.toLowerCase() &&
+          !photos.any((p) => p.fullUrl == wikiResult.photo!.fullUrl)) {
         photos.insert(0, wikiResult.photo!);
+      }
+
+      // Try remaining concise spot queries (e.g. Shipra River / 1-word + city)
+      if (photos.isEmpty) {
+        for (final altQ in queries.skip(1)) {
+          final altPhotos = await _fetchCommonsPhotos(httpClient, altQ, 'Wikimedia Commons');
+          for (final p in altPhotos) {
+            if (!photos.any((e) => e.fullUrl == p.fullUrl)) photos.add(p);
+          }
+          if (photos.isNotEmpty) break;
+        }
       }
 
       // Secondary real query using location + city if exact title had few Wikimedia photos
