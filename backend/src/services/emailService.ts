@@ -9,6 +9,9 @@ export interface EmailServiceConfig {
   smtpFrom?: string;
   gmailUser?: string;
   gmailAppPassword?: string;
+  brevoApiKey?: string;
+  resendApiKey?: string;
+  fetchImpl?: typeof fetch;
   sendHandler?: (payload: {
     to: string;
     subject: string;
@@ -20,17 +23,23 @@ export interface EmailServiceConfig {
 
 export interface OtpEmailDeliveryResult {
   delivered: boolean;
-  channel: 'SMTP' | 'CUSTOM' | 'DEV_CONSOLE';
+  channel: 'BREVO_API' | 'RESEND_API' | 'SMTP' | 'CUSTOM' | 'DEV_CONSOLE';
   devOtp?: string;
 }
 
 export class EmailService {
   private readonly transporter: Transporter | null;
   private readonly fromAddress: string;
+  private readonly brevoApiKey: string;
+  private readonly resendApiKey: string;
+  private readonly fetchImpl: typeof fetch;
   private readonly sendHandler?: EmailServiceConfig['sendHandler'];
 
   constructor(config: EmailServiceConfig = {}) {
     this.sendHandler = config.sendHandler;
+    this.fetchImpl = config.fetchImpl ?? fetch;
+    this.brevoApiKey = (config.brevoApiKey ?? process.env.BREVO_API_KEY ?? '').trim();
+    this.resendApiKey = (config.resendApiKey ?? process.env.RESEND_API_KEY ?? '').trim();
 
     const gmailUser = (config.gmailUser ?? process.env.GMAIL_USER ?? '').trim();
     const gmailPass = (config.gmailAppPassword ?? process.env.GMAIL_APP_PASSWORD ?? '').trim();
@@ -58,14 +67,26 @@ export class EmailService {
         port,
         secure,
         auth: { user, pass },
+        // Fail fast when cloud hosts (e.g., Railway) block outbound SMTP ports 465/587.
+        connectionTimeout: 4500,
+        greetingTimeout: 4500,
+        socketTimeout: 6000,
       });
     } else {
       this.transporter = null;
     }
   }
 
+  get deliveryChannelMode(): OtpEmailDeliveryResult['channel'] {
+    if (this.sendHandler) return 'CUSTOM';
+    if (this.brevoApiKey) return 'BREVO_API';
+    if (this.resendApiKey) return 'RESEND_API';
+    if (this.transporter) return 'SMTP';
+    return 'DEV_CONSOLE';
+  }
+
   get isSmtpConfigured(): boolean {
-    return this.transporter !== null;
+    return this.transporter !== null || Boolean(this.brevoApiKey) || Boolean(this.resendApiKey);
   }
 
   async sendRegistrationOtp(input: {
@@ -155,6 +176,54 @@ export class EmailService {
       return { delivered: true, channel: 'CUSTOM' };
     }
 
+    if (this.brevoApiKey) {
+      const sender = this.parseSenderAddress(this.fromAddress);
+      const resp = await this.fetchImpl('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': this.brevoApiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: input.to, name: safeName }],
+          subject: input.subject,
+          textContent: text,
+          htmlContent: html,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        throw new Error(`Brevo API error (${resp.status}): ${errBody.slice(0, 180)}`);
+      }
+      return { delivered: true, channel: 'BREVO_API' };
+    }
+
+    if (this.resendApiKey) {
+      const resp = await this.fetchImpl('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: this.fromAddress,
+          to: [input.to],
+          subject: input.subject,
+          text,
+          html,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        throw new Error(`Resend API error (${resp.status}): ${errBody.slice(0, 180)}`);
+      }
+      return { delivered: true, channel: 'RESEND_API' };
+    }
+
     if (this.transporter) {
       await this.transporter.sendMail({
         from: this.fromAddress,
@@ -166,7 +235,7 @@ export class EmailService {
       return { delivered: true, channel: 'SMTP' };
     }
 
-    // Local dev / test fallback when SMTP credentials are not configured.
+    // Local dev / test fallback when SMTP/HTTPS email credentials are not configured.
     if (!process.env.NODE_TEST_CONTEXT) {
       console.info(`[EmailService Dev Fallback] ${input.devLabel} for ${input.to}: ${input.otp}`);
     }
@@ -175,5 +244,14 @@ export class EmailService {
       channel: 'DEV_CONSOLE',
       ...(process.env.NODE_ENV !== 'production' ? { devOtp: input.otp } : {}),
     };
+  }
+
+  private parseSenderAddress(raw: string): { name: string; email: string } {
+    const cleaned = raw.replace(/^"|"$/g, '').trim();
+    const match = cleaned.match(/^(.+?)\s*<([^<>@\s]+@[^<>@\s]+)>$/);
+    if (match) {
+      return { name: match[1].trim().replace(/^"|"$/g, '') || 'Travora AI', email: match[2].trim() };
+    }
+    return { name: 'Travora AI', email: cleaned || 'no-reply@travora.ai' };
   }
 }

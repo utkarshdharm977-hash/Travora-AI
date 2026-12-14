@@ -210,19 +210,7 @@ class AiAssistantService {
         }
       }
 
-      // 3. App-related & Live Trip State questions (100% accurate live data fallback!)
-      final appAnswer = _tryAnswerAppAndTripQuestion(trimmed, context);
-      if (appAnswer != null) {
-        return AiChatMessage(
-          id: 'ai-${now.microsecondsSinceEpoch}',
-          isUser: false,
-          text: appAnswer.text,
-          sourceLabel: appAnswer.source,
-          timestamp: now,
-        );
-      }
-
-      // 4. Optional Backend AI endpoint if user connected Railway/local backend
+      // 3. Backend AI (Gemini / Groq / OpenAI) with full live App Context when connected
       if (context.backendBaseUrl.trim().isNotEmpty) {
         final backendReply = await _tryBackendAiChat(
           backendBaseUrl: context.backendBaseUrl,
@@ -239,6 +227,18 @@ class AiAssistantService {
             timestamp: now,
           );
         }
+      }
+
+      // 4. App-related & Live Trip State questions (100% accurate live data fallback!)
+      final appAnswer = _tryAnswerAppAndTripQuestion(trimmed, context);
+      if (appAnswer != null) {
+        return AiChatMessage(
+          id: 'ai-${now.microsecondsSinceEpoch}',
+          isUser: false,
+          text: appAnswer.text,
+          sourceLabel: appAnswer.source,
+          timestamp: now,
+        );
       }
 
       // 5. Conversational greetings / small-talk
@@ -680,7 +680,6 @@ class AiAssistantService {
         const geminiModels = [
           'gemini-3.5-flash-lite',
           'gemini-3.5-flash',
-          'gemini-flash-latest',
         ];
         for (final model in geminiModels) {
           final uri = Uri.parse(
@@ -702,7 +701,7 @@ class AiAssistantService {
                   'contents': contents,
                 }),
               )
-              .timeout(const Duration(seconds: 15));
+              .timeout(const Duration(seconds: 20));
           if (res.statusCode >= 200 && res.statusCode < 300) {
             final decoded = jsonDecode(utf8.decode(res.bodyBytes));
             final candidates = decoded['candidates'];
@@ -778,7 +777,7 @@ class AiAssistantService {
               'destination': context.trip.destination,
             }),
           )
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 20));
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map<String, dynamic>) {
@@ -907,7 +906,7 @@ class AiAssistantService {
 
     return (
       text: '🌐 Is exact sawal (`"$query"`) par abhi live web summary nahi mil paya.\n'
-          '• Tip: Thoda specific keyword likh kar try karein (e.g. `"Quantum computing"`, `"Capital of Japan"`, `"Weather in Delhi"`), ya upar ⚙️ icon se apni free **Gemini API key** add karein full AI chat ke liye!',
+          '• Tip: Thoda specific keyword likh kar try karein (e.g. `"Quantum computing"`, `"Capital of Japan"`, `"Weather in Delhi"`), ya apni internet / backend connection check karein.',
       source: 'Travora AI',
     );
   }

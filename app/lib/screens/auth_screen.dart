@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:tripcraft_ai/models/trip_models.dart';
 import 'package:tripcraft_ai/services/backend_api_service.dart';
+import 'package:tripcraft_ai/services/voice_call_service.dart';
 import 'package:tripcraft_ai/widgets/aurora_background.dart';
 import 'package:tripcraft_ai/widgets/auth_hero_backdrop.dart';
 
@@ -227,7 +228,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           initialOtpReq = await BackendApiService.requestRegistrationOtp(
             name: _nameCtrl.text.trim(),
             email: effectiveEmail,
-            password: _passwordCtrl.text,
+            password: _passwordCtrl.text.trim(),
             whatsappPhone: normalizedPhone,
             role: _selectedRole,
             whatsappAlertsEnabled: _whatsappAlertsEnabled,
@@ -252,7 +253,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           builder: (dialogCtx) => _EmailOtpVerificationDialog(
             name: _nameCtrl.text.trim(),
             email: effectiveEmail,
-            password: _passwordCtrl.text,
+            password: _passwordCtrl.text.trim(),
             whatsappPhone: normalizedPhone,
             role: _selectedRole,
             whatsappAlertsEnabled: _whatsappAlertsEnabled,
@@ -272,13 +273,12 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         return;
       }
 
-      // Login mode: authenticate against backend by email or WhatsApp phone, with offline fallback.
+      // Login mode: authenticate against backend by the entered WhatsApp phone, with offline fallback.
+      final submittedPassword = _passwordCtrl.text.trim();
       final resolvedName = _nameCtrl.text.trim().isNotEmpty
           ? _nameCtrl.text.trim()
           : (existing?.name ?? 'Traveler');
-      final loginEmail = _emailCtrl.text.trim().isNotEmpty
-          ? _emailCtrl.text.trim()
-          : (existing?.email ?? '');
+      final loginEmail = existing?.email ?? '';
       var user = (existing ??
               AppUser(
                 name: resolvedName,
@@ -295,9 +295,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       var usedOfflineFallback = !BackendApiService.isConfigured;
       if (BackendApiService.isConfigured) {
         final loginRes = await BackendApiService.loginWithDetails(
-          email: loginEmail,
           whatsappPhone: normalizedPhone,
-          password: _passwordCtrl.text,
+          password: submittedPassword,
         );
         if (!loginRes.isSuccess && !loginRes.networkUnreachable) {
           if (mounted) {
@@ -957,6 +956,12 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                   if (v == null ||
                                       !AppUser.isValidWhatsAppPhone(v)) {
                                     return 'Enter a valid 10-digit WhatsApp number';
+                                  }
+                                  final rawDigits = v.replaceAll(RegExp(r'[^0-9]'), '');
+                                  if (!v.trim().startsWith('+') &&
+                                      rawDigits.length == 11 &&
+                                      !rawDigits.startsWith('0')) {
+                                    return 'Enter exactly 10 digits after +91';
                                   }
                                   return null;
                                 },
@@ -2030,16 +2035,21 @@ class _EmailOtpVerificationDialogState
 
       // Offline / local fallback verification mirroring the exact 3-attempt -> 5-min lockout rule.
       if (otp == (_devOtp ?? _offlineDemoOtp)) {
-        Navigator.of(context).pop(
-          AppUser(
-            name: widget.name,
-            whatsappPhone: widget.whatsappPhone,
-            email: widget.email,
-            role: widget.role,
-            whatsappAlertsEnabled: widget.whatsappAlertsEnabled,
-            isFreshRegistration: true,
-          ),
+        final offlineUser = AppUser(
+          name: widget.name,
+          whatsappPhone: widget.whatsappPhone,
+          email: widget.email,
+          role: widget.role,
+          whatsappAlertsEnabled: widget.whatsappAlertsEnabled,
+          isFreshRegistration: true,
         );
+        if (BackendApiService.isConfigured) {
+          VoiceCallService.queueOfflineWelcomeIfFirstTime(
+            offlineUser,
+            isRegister: true,
+          );
+        }
+        Navigator.of(context).pop(offlineUser);
         return;
       }
 

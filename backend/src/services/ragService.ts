@@ -5,7 +5,7 @@ import type { GuideType, InsiderGuide } from '../types.ts';
 export const EMBEDDING_DIM = 768;
 
 const GEMINI_EMBED_MODEL = 'gemini-embedding-001';
-const GEMINI_GEN_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'] as const;
+const GEMINI_GEN_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
 
 const STOPWORDS = new Set([
   'the', 'a', 'an', 'and', 'or', 'of', 'in', 'to', 'for', 'on', 'at', 'by', 'with',
@@ -473,6 +473,7 @@ export class RagService {
               taskType,
               outputDimensionality: EMBEDDING_DIM,
             }),
+            signal: AbortSignal.timeout(6000),
           },
         );
         if (resp.ok) {
@@ -511,9 +512,10 @@ export class RagService {
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
               generationConfig: expectJson
-                ? { responseMimeType: 'application/json', temperature: 0.2 }
-                : { temperature: 0.25 },
+                ? { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 650 }
+                : { temperature: 0.25, maxOutputTokens: 650 },
             }),
+            signal: AbortSignal.timeout(12000),
           },
         );
         if (!resp.ok) continue;

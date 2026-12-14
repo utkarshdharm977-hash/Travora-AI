@@ -342,7 +342,7 @@ class BackendApiService {
     final activeClient = client ?? http.Client();
     final authTimeout = _baseUrl == 'http://10.0.2.2:8000'
         ? const Duration(seconds: 10)
-        : const Duration(seconds: 12);
+        : const Duration(seconds: 18);
     try {
       try {
         return await activeClient
@@ -681,6 +681,8 @@ class BackendApiService {
 
   static Future<bool> ensureDemoOrUserSession(AppUser user, {http.Client? client}) async {
     if (_authToken != null && _authToken!.isNotEmpty) return true;
+    // Never silently fall back to the shared demo account for a freshly registered user.
+    if (user.isFreshRegistration) return false;
     final email = user.email.trim().isNotEmpty
         ? user.email.trim()
         : '${user.name.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')}@travora.ai';
@@ -732,6 +734,32 @@ class BackendApiService {
     }
   }
 
+  static Future<List<InsiderGuide>> fetchRagGuides({
+    int limit = 25,
+    http.Client? client,
+  }) async {
+    final ragUri = _uri('/api/rag/insider-search', {'limit': '$limit'});
+    if (ragUri == null || _authToken == null) return const [];
+    final activeClient = client ?? http.Client();
+    try {
+      final ragRes = await activeClient
+          .get(ragUri, headers: _headers())
+          .timeout(const Duration(seconds: 12));
+      if (ragRes.statusCode == 200) {
+        final ragJson = jsonDecode(ragRes.body) as Map<String, dynamic>;
+        return (ragJson['results'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(_guideFromJson)
+            .toList();
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    } finally {
+      if (client == null) activeClient.close();
+    }
+  }
+
   static Future<BackendHydrationPayload?> hydrateActiveTrip(
     AppUser user, {
     String? preferredTripId,
@@ -747,22 +775,45 @@ class BackendApiService {
       if (listUri == null) return null;
       final listRes = await activeClient
           .get(listUri, headers: _headers())
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 12));
       if (listRes.statusCode != 200) return null;
 
       final listDecoded = jsonDecode(listRes.body) as Map<String, dynamic>;
       final tripsList = (listDecoded['trips'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
       if (tripsList.isEmpty) return null;
 
-      final targetId = preferredTripId != null && tripsList.any((t) => t['id'] == preferredTripId)
-          ? preferredTripId
-          : tripsList.first['id'].toString();
+      final normalizedUserName = user.name.trim().toLowerCase();
+      Map<String, dynamic>? picked;
+      if (preferredTripId != null) {
+        for (final t in tripsList) {
+          if (t['id'] == preferredTripId) {
+            picked = t;
+            break;
+          }
+        }
+      }
+      if (picked == null && normalizedUserName.isNotEmpty) {
+        for (final t in tripsList) {
+          final members = (t['members'] as List? ?? const [])
+              .map((m) => m.toString().trim().toLowerCase())
+              .toList();
+          if (members.contains(normalizedUserName)) {
+            picked = t;
+            break;
+          }
+        }
+      }
+      picked ??= tripsList.firstWhere(
+        (t) => t['id'] == 'TRIP-GOA-2026',
+        orElse: () => tripsList.first,
+      );
+      final targetId = picked['id'].toString();
 
       final detailUri = _uri('/api/trips/$targetId');
       final ragUri = _uri('/api/rag/insider-search', {'limit': '25'});
       if (detailUri == null || ragUri == null) return null;
 
-      final detailRes = await activeClient.get(detailUri, headers: _headers()).timeout(const Duration(seconds: 5));
+      final detailRes = await activeClient.get(detailUri, headers: _headers()).timeout(const Duration(seconds: 12));
       if (detailRes.statusCode != 200) return null;
       final detailJson = (jsonDecode(detailRes.body) as Map<String, dynamic>)['trip'] as Map<String, dynamic>;
 
@@ -780,7 +831,7 @@ class BackendApiService {
           .toList();
 
       var guides = const <InsiderGuide>[];
-      final ragRes = await activeClient.get(ragUri, headers: _headers()).timeout(const Duration(seconds: 5));
+      final ragRes = await activeClient.get(ragUri, headers: _headers()).timeout(const Duration(seconds: 12));
       if (ragRes.statusCode == 200) {
         final ragJson = jsonDecode(ragRes.body) as Map<String, dynamic>;
         guides = (ragJson['results'] as List? ?? const [])
@@ -827,7 +878,7 @@ class BackendApiService {
               'members': members,
             }),
           )
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 12));
       if (res.statusCode == 201) {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         return _tripFromJson(decoded['trip'] as Map<String, dynamic>);
@@ -1201,7 +1252,7 @@ class BackendApiService {
               'destination': destination,
             }),
           )
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         return ScamRagAnalysisResult.fromJson(decoded);
@@ -1235,7 +1286,7 @@ class BackendApiService {
                 'type': typeFilter,
             }),
           )
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         return RagGroundedAnswerResult.fromJson(decoded);

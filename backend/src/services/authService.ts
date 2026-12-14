@@ -407,18 +407,32 @@ export class AuthService {
       [email, phone, name, passwordHash, role, alertsEnabled, otpHash, expiresAt, nowIso, nowIso],
     );
 
-    const delivery = this.emailService
-      ? await this.emailService.sendRegistrationOtp({
+    let delivery: OtpEmailDeliveryResult;
+    if (this.emailService) {
+      try {
+        delivery = await this.emailService.sendRegistrationOtp({
           to: email,
           name,
           otp,
           expiresMinutes: OTP_EXPIRY_MS / 60000,
-        })
-      : {
-          delivered: true,
-          channel: 'DEV_CONSOLE' as const,
-          ...(process.env.NODE_ENV !== 'production' ? { devOtp: otp } : {}),
-        };
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Email delivery failed';
+        console.warn('[AuthService] Registration OTP email delivery failed:', msg);
+        throw new AuthFlowError(
+          'OTP_DELIVERY_FAILED',
+          502,
+          'Could not deliver email OTP from server (SMTP port blocked or provider rejected). Set BREVO_API_KEY or RESEND_API_KEY on backend.',
+          { reason: msg },
+        );
+      }
+    } else {
+      delivery = {
+        delivered: true,
+        channel: 'DEV_CONSOLE' as const,
+        ...(process.env.NODE_ENV !== 'production' ? { devOtp: otp } : {}),
+      };
+    }
 
     return {
       email,
@@ -576,13 +590,24 @@ export class AuthService {
       );
     }
     if (!loginRow && normalizedPhone) {
+      const phoneCandidates = Array.from(
+        new Set([
+          normalizedPhone,
+          whatsappPhoneInput?.trim() ?? '',
+          normalizedPhone.length === 12 && normalizedPhone.startsWith('91')
+            ? normalizedPhone.slice(2)
+            : normalizedPhone,
+          normalizedPhone.startsWith('+') ? normalizedPhone : `+${normalizedPhone}`,
+        ].filter(Boolean)),
+      );
+      const placeholders = phoneCandidates.map(() => '?').join(', ');
       loginRow = await this.db.queryOne<LoginRow>(
         `SELECT l.*
          FROM user_logins l
          INNER JOIN user_registrations r ON r.id = l.user_id
-         WHERE r.whatsapp_phone = ?
+         WHERE r.whatsapp_phone IN (${placeholders})
          LIMIT 1`,
-        [normalizedPhone],
+        phoneCandidates,
       );
     }
     if (!loginRow) {
@@ -731,18 +756,32 @@ export class AuthService {
       [email, otpHash, expiresAt, nowIso, nowIso],
     );
 
-    const delivery = this.emailService
-      ? await this.emailService.sendPasswordResetOtp({
+    let delivery: OtpEmailDeliveryResult;
+    if (this.emailService) {
+      try {
+        delivery = await this.emailService.sendPasswordResetOtp({
           to: email,
           name: account.name,
           otp,
           expiresMinutes: OTP_EXPIRY_MS / 60000,
-        })
-      : {
-          delivered: true,
-          channel: 'DEV_CONSOLE' as const,
-          ...(process.env.NODE_ENV !== 'production' ? { devOtp: otp } : {}),
-        };
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Email delivery failed';
+        console.warn('[AuthService] Password reset OTP email delivery failed:', msg);
+        throw new AuthFlowError(
+          'OTP_DELIVERY_FAILED',
+          502,
+          'Could not deliver password reset OTP from server (SMTP port blocked or provider rejected). Set BREVO_API_KEY or RESEND_API_KEY on backend.',
+          { reason: msg },
+        );
+      }
+    } else {
+      delivery = {
+        delivered: true,
+        channel: 'DEV_CONSOLE' as const,
+        ...(process.env.NODE_ENV !== 'production' ? { devOtp: otp } : {}),
+      };
+    }
 
     return {
       email,

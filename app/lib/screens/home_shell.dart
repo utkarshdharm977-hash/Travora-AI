@@ -63,6 +63,7 @@ class _HomeShellState extends State<HomeShell> {
   bool _isAlarmDialogOpen = false;
   final Set<String> _handledCallIds = {};
   final TripAlarmService _alarmService = TripAlarmService();
+  Future<TripPlan?>? _pendingTripCreate;
 
   @override
   void initState() {
@@ -297,15 +298,20 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _hydrateFromBackend() async {
+    if (_activeUser.isFreshRegistration) {
+      final guides = await BackendApiService.fetchRagGuides(client: widget.httpClient);
+      if (!mounted || guides.isEmpty) return;
+      setState(() {
+        _guides = guides;
+      });
+      return;
+    }
     final payload = await BackendApiService.hydrateActiveTrip(
       _activeUser,
       preferredTripId: _trip.id,
       client: widget.httpClient,
     );
     if (!mounted || payload == null) return;
-    if (_activeUser.isFreshRegistration && payload.trip.id == 'TRIP-GOA-2026') {
-      return;
-    }
     setState(() {
       _trip = payload.trip;
       if (payload.expenses.isNotEmpty) {
@@ -321,6 +327,52 @@ class _HomeShellState extends State<HomeShell> {
         _guides = payload.guides;
       }
     });
+  }
+
+  Future<void> _runWithSyncedTripId(Future<void> Function(String tripId) action) async {
+    final pending = _pendingTripCreate;
+    if (pending != null) {
+      await pending;
+    }
+    if (!mounted) return;
+    await action(_trip.id);
+  }
+
+  void _syncCreatedTripToBackend({
+    required String destination,
+    required int days,
+    required double budget,
+    required String vibe,
+    required List<String> members,
+  }) {
+    if (!BackendApiService.isConfigured) return;
+    final future = BackendApiService.createTrip(
+      destination: destination,
+      days: days,
+      budget: budget,
+      vibe: vibe,
+      members: members,
+      client: widget.httpClient,
+    );
+    _pendingTripCreate = future;
+    unawaited(
+      future.then((created) {
+        if (identical(_pendingTripCreate, future)) {
+          _pendingTripCreate = null;
+        }
+        if (!mounted || created == null) return;
+        setState(() {
+          final existingTitles = created.activities.map((a) => a.title).toSet();
+          final extraActivities = _trip.activities
+              .where((a) => !existingTitles.contains(a.title))
+              .toList();
+          _trip = created.copyWith(
+            activities: [...created.activities, ...extraActivities],
+            members: _trip.members.isNotEmpty ? _trip.members : created.members,
+          );
+        });
+      }),
+    );
   }
 
   Future<N8nDispatchResult> _dispatchToN8n(Map<String, dynamic> payload) {
@@ -427,7 +479,7 @@ class _HomeShellState extends State<HomeShell> {
     });
 
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.replanTrip(_trip.id, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.replanTrip(tripId, client: widget.httpClient)));
     }
 
     _showMessage(
@@ -527,23 +579,13 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Crafted $days-day AI plan for ${_trip.destination}!');
     unawaited(_dispatchDestinationSearch(nextTrip));
-    if (BackendApiService.isConfigured) {
-      unawaited(
-        BackendApiService.createTrip(
-          destination: destination,
-          days: days,
-          budget: budget,
-          vibe: vibe,
-          members: nextTrip.members,
-          client: widget.httpClient,
-        ).then((created) {
-          if (!mounted || created == null) return;
-          setState(() {
-            _trip = created;
-          });
-        }),
-      );
-    }
+    _syncCreatedTripToBackend(
+      destination: destination,
+      days: days,
+      budget: budget,
+      vibe: vibe,
+      members: nextTrip.members,
+    );
   }
 
   void _selectDestinationPreset(String destination) {
@@ -572,23 +614,13 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Switched itinerary to ${_trip.destination}!');
     unawaited(_dispatchDestinationSearch(nextTrip));
-    if (BackendApiService.isConfigured) {
-      unawaited(
-        BackendApiService.createTrip(
-          destination: destination,
-          days: nextTrip.days,
-          budget: nextTrip.totalBudget,
-          vibe: nextTrip.vibe,
-          members: nextTrip.members,
-          client: widget.httpClient,
-        ).then((created) {
-          if (!mounted || created == null) return;
-          setState(() {
-            _trip = created;
-          });
-        }),
-      );
-    }
+    _syncCreatedTripToBackend(
+      destination: destination,
+      days: nextTrip.days,
+      budget: nextTrip.totalBudget,
+      vibe: nextTrip.vibe,
+      members: nextTrip.members,
+    );
   }
 
   void _addActivity(ItineraryActivity activity) {
@@ -599,7 +631,8 @@ class _HomeShellState extends State<HomeShell> {
     _showMessage('Added "${activity.title}" to Day ${activity.day}!');
     if (BackendApiService.isConfigured) {
       unawaited(
-        BackendApiService.addActivity(_trip.id, activity, client: widget.httpClient).then((saved) {
+        _runWithSyncedTripId((tripId) async {
+          final saved = await BackendApiService.addActivity(tripId, activity, client: widget.httpClient);
           if (!mounted || saved == null) return;
           setState(() {
             _trip = _trip.copyWith(
@@ -619,7 +652,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Activity removed from itinerary.');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.deleteActivity(_trip.id, activityId, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.deleteActivity(tripId, activityId, client: widget.httpClient)));
     }
   }
 
@@ -631,7 +664,8 @@ class _HomeShellState extends State<HomeShell> {
     _showMessage('Added "${expense.title}" (₹${expense.amount.toStringAsFixed(0)}) & recalculated graph!');
     if (BackendApiService.isConfigured) {
       unawaited(
-        BackendApiService.addExpense(_trip.id, expense, client: widget.httpClient).then((saved) {
+        _runWithSyncedTripId((tripId) async {
+          final saved = await BackendApiService.addExpense(tripId, expense, client: widget.httpClient);
           if (!mounted || saved == null) return;
           final merged = saved.copyWith(
             place: expense.place,
@@ -656,7 +690,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Updated "${updated.title}" & recalculated graph!');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.updateExpense(_trip.id, updated, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.updateExpense(tripId, updated, client: widget.httpClient)));
     }
   }
 
@@ -669,7 +703,7 @@ class _HomeShellState extends State<HomeShell> {
       _expenses = _expenses.where((e) => e.id != id).toList();
     });
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.deleteExpense(_trip.id, id, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.deleteExpense(tripId, id, client: widget.httpClient)));
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -688,7 +722,7 @@ class _HomeShellState extends State<HomeShell> {
               _expenses = next;
             });
             if (BackendApiService.isConfigured) {
-              unawaited(BackendApiService.addExpense(_trip.id, removed, client: widget.httpClient));
+              unawaited(_runWithSyncedTripId((tripId) => BackendApiService.addExpense(tripId, removed, client: widget.httpClient)));
             }
           },
         ),
@@ -709,7 +743,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Added $trimmed to the trip squad!');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.updateTripMembers(_trip.id, nextMembers, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.updateTripMembers(tripId, nextMembers, client: widget.httpClient)));
     }
   }
 
@@ -724,7 +758,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Removed $name from squad.');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.updateTripMembers(_trip.id, nextMembers, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.updateTripMembers(tripId, nextMembers, client: widget.httpClient)));
     }
   }
 
@@ -825,7 +859,7 @@ class _HomeShellState extends State<HomeShell> {
       }).toList();
     });
     if (BackendApiService.isConfigured && nextChecked != null) {
-      unawaited(BackendApiService.togglePackingItem(_trip.id, id, nextChecked!, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.togglePackingItem(tripId, id, nextChecked!, client: widget.httpClient)));
     }
   }
 
@@ -843,7 +877,8 @@ class _HomeShellState extends State<HomeShell> {
     });
     if (BackendApiService.isConfigured) {
       unawaited(
-        BackendApiService.addPackingItem(_trip.id, name, category, client: widget.httpClient).then((items) {
+        _runWithSyncedTripId((tripId) async {
+          final items = await BackendApiService.addPackingItem(tripId, name, category, client: widget.httpClient);
           if (!mounted || items == null) return;
           setState(() {
             _packingItems = items;
@@ -859,7 +894,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Saved "${booking.title}" (${booking.pnrOrRef}) to Trip Wallet!');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.addBooking(_trip.id, booking, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.addBooking(tripId, booking, client: widget.httpClient)));
     }
   }
 
@@ -869,7 +904,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Updated "${updated.title}"!');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.updateBooking(_trip.id, updated, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.updateBooking(tripId, updated, client: widget.httpClient)));
     }
   }
 
@@ -879,7 +914,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     _showMessage('Booking removed from wallet.');
     if (BackendApiService.isConfigured) {
-      unawaited(BackendApiService.deleteBooking(_trip.id, id, client: widget.httpClient));
+      unawaited(_runWithSyncedTripId((tripId) => BackendApiService.deleteBooking(tripId, id, client: widget.httpClient)));
     }
   }
 

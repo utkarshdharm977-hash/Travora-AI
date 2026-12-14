@@ -455,3 +455,43 @@ test('Voice call records full conversation_log, flags abuse, and stores recordin
     await srv.close();
   }
 });
+
+test('Bolna unverified trial error falls back cleanly to INTERNET_CALL and /pending resolves by user email', async () => {
+  const mockFetch: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({ message: 'Trial accounts can only make calls to verified phone numbers.' }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  const srv = await startVoiceTestServer({
+    twilioConfig: {
+      bolnaApiKey: 'bn-test-key',
+      bolnaAgentId: 'agent-test-1',
+    },
+    fetchImpl: mockFetch,
+  });
+
+  try {
+    const trigger = await jsonFetch(`${srv.baseUrl}/api/calls/trigger`, {
+      method: 'POST',
+      body: JSON.stringify({
+        trip_id: 'TRIP-GOA-2026',
+        user_id: 'usr-utkarsh',
+        user_name: 'Utkarsh',
+        phone_number: '9229487187',
+        call_purpose: 'WELCOME_ONBOARDING',
+        preferred_channel: 'HYBRID_SIM_FIRST',
+      }),
+    });
+    assert.equal(trigger.status, 201);
+    assert.equal(trigger.body.channel_used, 'INTERNET_CALL');
+    assert.equal(trigger.body.fallback_triggered, true);
+    assert.equal(trigger.body.fallback_reason, 'SIM_TRIAL_UNVERIFIED_NUMBER');
+
+    const pendingByEmail = await jsonFetch(`${srv.baseUrl}/api/calls/pending?user_id=utkarsh@travora.ai`);
+    assert.equal(pendingByEmail.status, 200);
+    assert.equal(pendingByEmail.body.count, 1);
+  } finally {
+    await srv.close();
+  }
+});

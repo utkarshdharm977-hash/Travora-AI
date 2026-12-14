@@ -145,7 +145,7 @@ function classifyTwilioFailure(httpStatus: number, bodyText: string): string {
   if (httpStatus === 429 || lower.includes('rate limit') || lower.includes('quota')) {
     return 'SIM_RATE_OR_TRIAL_LIMIT_REACHED';
   }
-  if (lower.includes('21219') || lower.includes('unverified')) {
+  if (lower.includes('21219') || lower.includes('unverified') || (lower.includes('trial') && lower.includes('verified'))) {
     return 'SIM_TRIAL_UNVERIFIED_NUMBER';
   }
   if (lower.includes('20003') || httpStatus === 401) {
@@ -476,6 +476,9 @@ export class VoiceCallService {
 
       const bodyText = await resp.text();
       if (!resp.ok) {
+        if (!process.env.NODE_TEST_CONTEXT) {
+          console.warn(`[Bolna Voice] Call trigger failed (${resp.status}) for ${dialPhone}: ${bodyText.slice(0, 180)}`);
+        }
         return {
           ok: false,
           reason: classifyTwilioFailure(resp.status, bodyText),
@@ -550,6 +553,9 @@ export class VoiceCallService {
 
       const bodyText = await resp.text();
       if (!resp.ok) {
+        if (!process.env.NODE_TEST_CONTEXT) {
+          console.warn(`[Bolna Voice] Call trigger failed (${resp.status}) for ${dialPhone}: ${bodyText.slice(0, 180)}`);
+        }
         return {
           ok: false,
           reason: classifyTwilioFailure(resp.status, bodyText),
@@ -692,18 +698,24 @@ export class VoiceCallService {
 
   async getPendingInAppCalls(userId?: string): Promise<VoiceCallRecord[]> {
     if (userId) {
+      const candidateIds = new Set<string>([userId]);
+      const matchedUser = await this.db.queryOne<{ id: string; email: string }>(
+        'SELECT id, email FROM user_registrations WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1',
+        [userId, userId],
+      );
+      if (matchedUser) {
+        candidateIds.add(matchedUser.id);
+        candidateIds.add(matchedUser.email);
+      }
+      const ids = Array.from(candidateIds);
+      const placeholders = ids.map(() => '?').join(', ');
       const rows = await this.db.query<VoiceCallRow>(
         `SELECT * FROM voice_calls
          WHERE active_channel = 'INTERNET_CALL'
            AND status = 'RINGING_IN_APP'
-           AND (user_id IS NULL OR user_id = '')
-         UNION ALL
-         SELECT * FROM voice_calls
-         WHERE active_channel = 'INTERNET_CALL'
-           AND status = 'RINGING_IN_APP'
-           AND user_id = ?
+           AND (user_id IS NULL OR user_id = '' OR user_id IN (${placeholders}))
          ORDER BY created_at DESC LIMIT 5`,
-        [userId],
+        ids,
       );
       return rows.map(mapRow);
     }
@@ -1269,7 +1281,7 @@ export class VoiceCallService {
     try {
       let rawText = '';
       if (geminiKey) {
-        for (const model of ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest']) {
+        for (const model of ['gemini-3.5-flash-lite', 'gemini-3.5-flash']) {
           try {
             const resp = await this.fetchImpl(
               `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -1291,9 +1303,9 @@ export class VoiceCallService {
                       ],
                     },
                   ],
-                  generationConfig: { responseMimeType: 'application/json' },
+                  generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 300 },
                 }),
-                signal: AbortSignal.timeout(5500),
+                signal: AbortSignal.timeout(10000),
               },
             );
             if (resp.ok) {

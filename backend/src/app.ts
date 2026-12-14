@@ -111,7 +111,7 @@ export async function createApp(config: AppConfig = {}) {
         mcp_tools: MCP_TOOL_DEFINITIONS.map((t) => t.name),
         live_weather_enabled: enableLiveWeather,
         voice_calling: voiceCallService.getCapabilities(),
-        email_otp_channel: emailService.isSmtpConfigured ? 'SMTP' : 'DEV_CONSOLE',
+        email_otp_channel: emailService.deliveryChannelMode,
         timestamp: new Date().toISOString(),
       });
     } catch (err) {

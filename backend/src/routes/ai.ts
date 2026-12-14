@@ -22,7 +22,7 @@ function cleanTopic(raw: string): string {
     .trim();
 }
 
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'] as const;
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
 
 async function callGeminiChat(
   apiKey: string,
@@ -42,17 +42,26 @@ async function callGeminiChat(
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: 'user', parts: [{ text: query }] }],
+            generationConfig: {
+              temperature: 0.4,
+              maxOutputTokens: 700,
+            },
           }),
-          signal: AbortSignal.timeout(5500),
+          signal: AbortSignal.timeout(12000),
         },
       );
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        console.warn(`[Gemini AI] ${model} failed (${resp.status}): ${errBody.slice(0, 180)}`);
+        continue;
+      }
       const data = (await resp.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
       if (text) return text;
-    } catch {
+    } catch (err) {
+      console.warn(`[Gemini AI] ${model} error:`, err instanceof Error ? err.message : err);
       // Try next Gemini model or fallback provider cleanly.
     }
   }

@@ -193,6 +193,16 @@ test('Auth register via Email OTP, login, /me and RBAC role enforcement work end
     assert.equal((phoneLogin.body.user as Record<string, unknown>).name, 'Kabir');
     assert.equal((phoneLogin.body.user as Record<string, unknown>).login_count, 1);
 
+    const phoneLoginWithCountry = await jsonFetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      body: JSON.stringify({
+        whatsapp_phone: '+91 7777788888',
+        password: '1234',
+      }),
+    });
+    assert.equal(phoneLoginWithCountry.status, 200);
+    assert.equal((phoneLoginWithCountry.body.user as Record<string, unknown>).name, 'Kabir');
+
     // Verify /me for Organizer
     const me = await jsonFetch(`${srv.baseUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${orgToken}` },
@@ -976,5 +986,64 @@ test('Forgot Password OTP flow validates email, enforces 3-attempt lockout, rese
     assert.ok(typeof newLogin.body.token === 'string' && newLogin.body.token.length > 0);
   } finally {
     await srv.close();
+  }
+});
+
+test('EmailService delivers via Brevo HTTPS API when BREVO_API_KEY is set and returns 502 OTP_DELIVERY_FAILED on provider error', async () => {
+  const apiCalls: Array<{ url: string; apiKey: string | null }> = [];
+  const okSrv = await startTestServer({
+    emailConfig: {
+      brevoApiKey: 'xkeysib-test-key',
+      smtpFrom: 'Travora AI <travoraai@gmail.com>',
+      fetchImpl: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        apiCalls.push({ url: String(input), apiKey: headers.get('api-key') });
+        return new Response(JSON.stringify({ messageId: '<msg-1>' }), { status: 201 });
+      },
+    },
+  });
+  try {
+    const health = await jsonFetch(`${okSrv.baseUrl}/health`);
+    assert.equal(health.body.email_otp_channel, 'BREVO_API');
+
+    const otpReq = await jsonFetch(`${okSrv.baseUrl}/api/auth/register/request-otp`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Brevo User',
+        email: 'brevo.user@travora.ai',
+        password: 'password123',
+        whatsapp_phone: '9876543299',
+      }),
+    });
+    assert.equal(otpReq.status, 200);
+    assert.equal(otpReq.body.delivery_channel, 'BREVO_API');
+    assert.equal(apiCalls.length, 1);
+    assert.equal(apiCalls[0].url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(apiCalls[0].apiKey, 'xkeysib-test-key');
+  } finally {
+    await okSrv.close();
+  }
+
+  const failSrv = await startTestServer({
+    emailConfig: {
+      sendHandler: async () => {
+        throw new Error('Connection timeout');
+      },
+    },
+  });
+  try {
+    const failReq = await jsonFetch(`${failSrv.baseUrl}/api/auth/register/request-otp`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Fail User',
+        email: 'fail.user@travora.ai',
+        password: 'password123',
+        whatsapp_phone: '9876543288',
+      }),
+    });
+    assert.equal(failReq.status, 502);
+    assert.equal(failReq.body.error, 'OTP_DELIVERY_FAILED');
+  } finally {
+    await failSrv.close();
   }
 });
