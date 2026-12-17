@@ -438,7 +438,10 @@ class VoiceCallService {
       greeting = 'Hi ${user.name}, Travora AI bol raha hoon. ${customMessage.trim()}';
     } else if (callPurpose == 'WELCOME_ONBOARDING') {
       greeting =
-          'Namaste ${user.name}, Travora AI mein welcome! Main Ananya hoon. Aapko trip planning, weather alert, ya app use karne mein koi query ya help chahiye?';
+          'Namaste ${user.name}, Travora AI mein welcome! Main Ananya hoon. Aap mujhse kisi bhi destination, trip planning, hotels, weather ya koi bhi sawal pooch sakte hain — bataiye kya help chahiye?';
+    } else if (callPurpose == 'WEATHER_ALERT') {
+      greeting =
+          'Namaste ${user.name}, main Travora AI bol raha hoon. ${trip.destination} mein weather alert hai, kya main aapke outdoor plans indoor spots se swap kar doon?';
     } else if (callPurpose == 'SAFE_CHECKIN') {
       greeting =
           'Hi ${user.name}, Travora Safe Check-In call hai. ${trip.destination} mein aap aur aapka group bilkul safe hain na?';
@@ -447,7 +450,7 @@ class VoiceCallService {
           'Hi ${user.name}, Travora AI se bol raha hoon. ${trip.destination} trip ka group split aur UPI settlement ready hai. Kya main detail sunaun?';
     } else {
       greeting =
-          'Namaste ${user.name}, main Travora AI bol raha hoon. ${trip.destination} mein weather alert hai, kya main aapke outdoor plans indoor spots se swap kar doon?';
+          'Namaste ${user.name}, main Ananya hoon Travora AI se. Aap mujhse kisi bhi destination, travel plan, hotel, weather ya koi bhi general sawal pooch sakte hain — bataiye main aapki kya help karun?';
     }
 
     return VoiceCallSession(
@@ -483,7 +486,9 @@ class VoiceCallService {
     final isEmergency =
         RegExp(r'\b(help|emergency|sos|danger|bachao|accident)\b').hasMatch(lower);
     final isQuestion = lower.contains('?') ||
-        RegExp(r'\b(weather|mausam|temperature|temp|forecast|rain|barish)\b').hasMatch(lower);
+        RegExp(
+          r'\b(weather|mausam|temperature|temp|forecast|rain|barish|what|why|how|where|when|who|which|kya|kaise|kahan|kaun|kab|kitna|batao|bata|explain|tell|suggest|recommend|chahiye)\b',
+        ).hasMatch(lower);
     final isYes = !isQuestion &&
         RegExp(r'\b(yes|yeah|haan|ha|han|ok|okay|sure|kardo|kar do|swap|safe|theek)\b')
             .hasMatch(lower);

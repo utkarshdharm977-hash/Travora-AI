@@ -390,7 +390,7 @@ class AiAssistantService {
     ).hasMatch(q);
 
     final mentionsPersonalTrip = RegExp(
-      r'\b(my trip|mera trip|mere trip|hamara trip|current trip|my itinerary|mera itinerary|mera plan|my plan|trip plan|itinerary|my expense|mere expense|my expenses|total spent|kitna kharcha|kharcha|hisab|who owes|kisne kisko|kisko dena|split\s*&?\s*upi|split tab|expense split|split bill|split money|mera split|my split|split kaise|my budget|mera budget|remaining budget|trip budget|my booking|mere booking|my bookings|my ticket|mere ticket|pnr|my packing|mere packing|kya pack|my profile|mera profile|my role|my upi|mera upi|mera number|day\s*[1-7]\s*(?:plan|itinerary|activities|kya))\b',
+      r'\b(my trip|mera trip|mere trip|hamara trip|current trip|active trip|my itinerary|mera itinerary|current itinerary|active itinerary|mera plan|my plan|(?:my|mera|mere|hamara|current|active)\s+trip\s+plan|my expense|mere expense|my expenses|total spent|kitna kharcha|kharcha|hisab|who owes|kisne kisko|kisko dena|split\s*&?\s*upi|split tab|expense split|split bill|split money|mera split|my split|split kaise|my budget|mera budget|remaining budget|trip budget|my booking|mere booking|my bookings|my ticket|mere ticket|pnr|my packing|mere packing|kya pack|my profile|mera profile|my role|my upi|mera upi|mera number|day\s*[1-7]\s*(?:plan|itinerary|activities|kya))\b',
     ).hasMatch(q);
 
     final isErrorQuery = RegExp(

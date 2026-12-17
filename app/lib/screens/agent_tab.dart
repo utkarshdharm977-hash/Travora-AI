@@ -84,7 +84,7 @@ class _AgentTabState extends State<AgentTab> {
   Timer? _checkInTimer;
   int _remainingSeconds = 0;
 
-  String _selectedCallPurpose = 'WEATHER_ALERT';
+  String _selectedCallPurpose = 'CUSTOM';
   String _selectedCallMode = 'HYBRID_SIM_FIRST';
   bool _startingAiCall = false;
   VoiceCallSession? _lastCallSession;
@@ -834,11 +834,11 @@ class _AgentTabState extends State<AgentTab> {
                 spacing: 6,
                 runSpacing: 6,
                 children: const [
+                  ('CUSTOM', 'General AI (Ask Anything)'),
                   ('WELCOME_ONBOARDING', 'Welcome / Query AI'),
                   ('WEATHER_ALERT', 'Weather Alert'),
                   ('SAFE_CHECKIN', 'Safe Check-In'),
                   ('SETTLEMENT_REMINDER', 'UPI Settlement'),
-                  ('CUSTOM', 'General AI'),
                 ].map((opt) {
                   final selected = _selectedCallPurpose == opt.$1;
                   return ChoiceChip(

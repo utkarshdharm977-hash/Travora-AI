@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { matchDestinationProfile } from '../data/seedCatalog.ts';
 import type { DbClient } from '../db/client.ts';
 import type {
   CallActiveChannel,
@@ -364,7 +365,8 @@ export class VoiceCallService {
     let latestTripId: string | null = null;
     try {
       const trips = await this.tripService.listTrips();
-      latestTripId = trips[0]?.id ?? null;
+      const userTrip = trips.find((t) => t.created_by === params.userId);
+      latestTripId = userTrip?.id ?? null;
     } catch {
       // Welcome call still works without an active trip.
     }
@@ -417,32 +419,54 @@ export class VoiceCallService {
     context: Record<string, unknown>,
     bolna: { apiKey: string; agentId: string; fromNumber: string },
   ): Promise<{ ok: true; callSid: string } | { ok: false; reason: string }> {
-    const destination = String(context.destination ?? 'your trip');
-    const updateType =
-      purpose === 'SAFE_CHECKIN'
-        ? 'safe_checkin'
-        : purpose === 'WELCOME_ONBOARDING'
-          ? 'welcome_onboarding'
-          : 'weather_plan_swap';
-    const updateDetails =
-      purpose === 'SAFE_CHECKIN'
-        ? `${destination} trip ka night safe check-in pending hai`
-        : purpose === 'WELCOME_ONBOARDING'
-          ? `Aapka Travora AI account ready hai aur ${destination} trip studio, weather shield aur UPI group split live hai`
-          : String(
-              context.advisory ??
-                `${destination} mein weather alert ki wajah se outdoor plan ko indoor spot (${String(
-                  context.indoor_alternative ?? 'indoor alternative',
-                )}) se swap kiya ja raha hai`,
-            );
-    const nextSteps =
-      purpose === 'SAFE_CHECKIN'
-        ? 'Bas yeh confirm kar dein ki aap aur group safe hain, hum app mein check-in update kar denge'
-        : purpose === 'WELCOME_ONBOARDING'
-          ? 'Agar aapko trip plan, budget split, weather alert ya app ke kisi feature par koi query hai toh abhi pooch sakte hain'
-          : `Aapka plan ${String(
-              context.indoor_alternative ?? 'indoor alternative',
-            )} par update ho jayega aur aapko naya schedule app par dikhega`;
+    const hasDest = typeof context.destination === 'string' && context.destination.trim().length > 0;
+    const destination = hasDest ? String(context.destination).trim() : 'Any destination';
+    const customMsg =
+      typeof context.custom_message === 'string' ? context.custom_message.trim() : '';
+
+    let updateType = 'general_ai_assistant';
+    let updateDetails = '';
+    let nextSteps = 'Aap kisi bhi destination, hotel, budget, weather ya koi bhi sawal pooch sakte hain.';
+
+    if (purpose === 'SAFE_CHECKIN') {
+      updateType = 'safe_checkin';
+      updateDetails = `${destination} trip ka night safe check-in pending hai`;
+      nextSteps = 'Bas yeh confirm kar dein ki aap aur group safe hain, hum app mein check-in update kar denge';
+    } else if (purpose === 'WELCOME_ONBOARDING') {
+      updateType = 'welcome_onboarding';
+      updateDetails =
+        'Aapka Travora AI account ready hai. Aap kisi bhi destination, trip planning, hotel suggestions, weather shield ya koi bhi general sawal pooch sakte hain';
+      nextSteps = 'Agar aapko trip plan, budget split, weather alert ya kisi bhi topic par query hai toh abhi pooch sakte hain';
+    } else if (purpose === 'WEATHER_ALERT') {
+      updateType = 'weather_plan_swap';
+      updateDetails = String(
+        context.advisory ??
+          `${destination} mein weather alert ki wajah se outdoor plan ko indoor spot (${String(
+            context.indoor_alternative ?? 'indoor alternative',
+          )}) se swap kiya ja raha hai`,
+      );
+      nextSteps = `Aapka plan ${String(
+        context.indoor_alternative ?? 'indoor alternative',
+      )} par update ho jayega aur aapko naya schedule app par dikhega`;
+    } else if (purpose === 'SETTLEMENT_REMINDER') {
+      updateType = 'settlement_reminder';
+      const transfers = Array.isArray(context.pending_transfers)
+        ? (context.pending_transfers as Array<{ from?: string; to?: string; amount?: number }>)
+        : [];
+      if (transfers.length > 0) {
+        const top = transfers[0];
+        updateDetails = `${destination} trip ke group split mein ${top.from} ko ${top.to} ko ${Math.round(Number(top.amount ?? 0))} rupees settle karne hain`;
+      } else {
+        updateDetails = `${destination} trip ke group expenses aur UPI settlement summary ready hai`;
+      }
+      nextSteps = 'App ke Split & UPI tab se aap 1-tap UPI QR ke zariye settlement kar sakte hain';
+    } else {
+      updateType = 'general_ai_assistant';
+      updateDetails =
+        customMsg ||
+        'User ne open-ended Travora AI voice assistant call start ki hai. Unke kisi bhi destination, travel, app ya general knowledge sawal ka seedha jawab dein.';
+      nextSteps = 'Koi bhi sawal poochein, main turant help karungi.';
+    }
 
     const payload: Record<string, unknown> = {
       agent_id: bolna.agentId,
@@ -646,7 +670,7 @@ export class VoiceCallService {
 
     switch (purpose) {
       case 'WELCOME_ONBOARDING':
-        return `Namaste ${userName}, Travora AI mein welcome! Main Ananya hoon. Aapko trip planning, weather alert, ya app use karne mein koi query ya help chahiye?`;
+        return `Namaste ${userName}, Travora AI mein welcome! Main Ananya hoon. Aap mujhse kisi bhi destination, trip planning, hotels, weather ya koi bhi sawal pooch sakte hain — bataiye kya help chahiye?`;
       case 'WEATHER_ALERT': {
         const firstOutdoor =
           Array.isArray(context.outdoor_activities) &&
@@ -675,7 +699,7 @@ export class VoiceCallService {
         return `Hi ${userName}, Travora AI se bol raha hoon. ${destination} trip ke saare expenses settled lag rahe hain. Koi naya expense add karna hai kya?`;
       }
       default:
-        return `Namaste ${userName}, main Travora AI voice assistant hoon. Aapki ${destination} trip mein main kya help kar sakta hoon?`;
+        return `Namaste ${userName}, main Ananya hoon Travora AI se. Aap mujhse kisi bhi destination, travel plan, hotel, weather ya koi bhi general sawal pooch sakte hain — bataiye main aapki kya help karun?`;
     }
   }
 
@@ -1155,16 +1179,24 @@ export class VoiceCallService {
     transcript: VoiceCallTurn[],
     latestUserText: string,
   ): Promise<{ reply: string; intent: string; shouldHangup: boolean }> {
-    const lower = latestUserText.toLowerCase();
+    const lower = latestUserText.toLowerCase().trim();
     const isEmergency = /\b(help|emergency|sos|danger|bachao|accident|lost|problem)\b/i.test(
       lower,
     );
-    const isYes = /\b(yes|yeah|haan|ha|han|ok|okay|sure|kardo|kar do|swap|confirm|thik|theek|safe)\b/i.test(
-      lower,
-    );
-    const isBye = /\b(bye|goodbye|hang up|hangup|bas|thank you|thanks|shukriya|dhanyavaad|cut)\b/i.test(
-      lower,
-    );
+    const hasQuestion =
+      lower.includes('?') ||
+      /\b(what|why|how|where|when|who|which|kya|kaise|kahan|kaun|kab|kitna|batao|bata|explain|tell me|suggest|recommend|chahiye|weather|mausam|forecast)\b/i.test(
+        lower,
+      );
+    const isYes =
+      !hasQuestion &&
+      /\b(yes|yeah|haan|ha|han|ok|okay|sure|kardo|kar do|swap|confirm|thik|theek|safe)\b/i.test(
+        lower,
+      );
+    const isBye =
+      /^(?:ok\s+|okay\s+|alright\s+|theek hai\s+|fine\s+)?(?:bye|goodbye|bas|thank you|thanks|shukriya|dhanyavaad|cut|no|nahi|nai|nope|no thanks|nahi chahiye|nothing else)[!.,\s]*$/i.test(
+        lower,
+      ) || /\b(bye|goodbye|hang up|hangup|end call)\b/i.test(lower);
 
     const llmDecision = await this.tryExternalVoiceLlm(
       call,
@@ -1204,7 +1236,7 @@ export class VoiceCallService {
       };
     }
 
-    if (isBye || /\b(no|nahi|nai|nothing|nope)\b/i.test(lower)) {
+    if (isBye) {
       return {
         reply:
           'Theek hai, Travora AI aapki help ke liye hamesha ready hai. Safe travels, bye!',
@@ -1222,10 +1254,28 @@ export class VoiceCallService {
       };
     }
 
-    if (/\b(weather|rain|storm|baarish|mausam|replan)\b/i.test(lower)) {
+    if (/\b(weather|rain|storm|baarish|barish|mausam|replan|forecast|temp|temperature)\b/i.test(lower)) {
+      const matchedDest = matchDestinationProfile(latestUserText);
+      const targetDest =
+        matchedDest?.canonical_name ?? String(call.context.destination ?? '').trim();
+      if (targetDest) {
+        try {
+          const adv = await this.weatherService.probeAdvisory({
+            destination: targetDest,
+            weather_condition: 'AUTO',
+          });
+          return {
+            reply: `${adv.destination} ka weather abhi ${adv.condition} aur ${adv.temperature_c} degree Celsius hai. ${adv.advisory} Aur kuch jaanna hai?`,
+            intent: 'NONE',
+            shouldHangup: false,
+          };
+        } catch {
+          // Continue to standard weather fallback.
+        }
+      }
       return {
         reply:
-          'Travora Storm Shield live weather check karke barish wale outdoor plans ko indoor spots se automatically swap kar deta hai. Kya main aapki active trip replan karun?',
+          'Travora Storm Shield live weather check karke barish wale outdoor plans ko indoor spots se automatically swap kar deta hai. Kya aap kisi specific city ka mausam jaanna chahte hain?',
         intent: 'NONE',
         shouldHangup: false,
       };
@@ -1240,12 +1290,86 @@ export class VoiceCallService {
       };
     }
 
+    const matchedCity = matchDestinationProfile(latestUserText);
+    if (matchedCity) {
+      const topSpots = matchedCity.spots.slice(0, 2).map((s) => s.title).join(' aur ');
+      return {
+        reply: `${matchedCity.canonical_name} ek shaandar choice hai! Wahan ${topSpots} zaroor explore karein aur stay ke liye ${matchedCity.stay_name} area accha hai. Is trip ka budget ya itinerary bataun?`,
+        intent: 'NONE',
+        shouldHangup: false,
+      };
+    }
+
+    const webAnswer = await this.tryGeneralKnowledgeVoiceFallback(latestUserText);
+    if (webAnswer) {
+      return {
+        reply: webAnswer,
+        intent: 'NONE',
+        shouldHangup: false,
+      };
+    }
+
     return {
       reply:
-        'Samajh gaya! Main aapki trip planning, weather alerts, scam guide ya UPI split mein help kar sakti hoon. Bataiye kis cheez ke baare mein jaanna hai?',
+        'Main aapki har travel destination, hotel suggestion, weather, UPI split ya kisi bhi general sawal mein help kar sakti hoon. Bataiye kis cheez ke baare mein jaanna hai?',
       intent: 'NONE',
       shouldHangup: false,
     };
+  }
+
+  private async tryGeneralKnowledgeVoiceFallback(query: string): Promise<string | null> {
+    if (process.env.NODE_TEST_CONTEXT && this.fetchImpl === fetch) {
+      return null;
+    }
+
+    const topic = query
+      .trim()
+      .replace(/[?!.]+$/, '')
+      .replace(
+        /^(?:please\s+|can you\s+|tell me\s+|explain\s+|what is the\s+|what is\s+|who is the\s+|who is\s+|where is\s+|when was\s+|why is\s+|how does\s+|define\s+)/i,
+        '',
+      )
+      .replace(/\b(kya hai|kya hota hai|kaun hai|kahan hai|batao|samjhao|mujhe|jana hai|jaana hai)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!topic) return null;
+
+    try {
+      const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+        topic,
+      )}&srlimit=1&format=json`;
+      const searchResp = await this.fetchImpl(searchUrl, {
+        headers: { 'User-Agent': 'TravoraAI/1.0 (support@travora.ai)' },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!searchResp.ok) return null;
+      const searchJson = (await searchResp.json()) as {
+        query?: { search?: Array<{ title?: string }> };
+      };
+      const title = searchJson.query?.search?.[0]?.title;
+      if (!title) return null;
+
+      const sumResp = await this.fetchImpl(
+        `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+          title.replace(/ /g, '_'),
+        )}`,
+        {
+          headers: { 'User-Agent': 'TravoraAI/1.0 (support@travora.ai)' },
+          signal: AbortSignal.timeout(3500),
+        },
+      );
+      if (!sumResp.ok) return null;
+      const sumJson = (await sumResp.json()) as { extract?: string };
+      const extract = (sumJson.extract ?? '').replace(/\s+/g, ' ').trim();
+      if (!extract) return null;
+
+      const sentences = extract.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+      const clean = sentences.length > 260 ? `${sentences.slice(0, 250)}...` : sentences;
+      return `${clean} Aur kuch poochhna hai?`;
+    } catch {
+      return null;
+    }
   }
 
   private async tryExternalVoiceLlm(
@@ -1267,9 +1391,11 @@ export class VoiceCallService {
       .join('\n');
 
     const systemPrompt = [
-      'You are Ananya, Travora AI travel concierge & support assistant on a live voice phone call.',
-      'Solve any traveler query clearly: trip itinerary, weather disruption shield, UPI minimum-cashflow group split, scam/permit RAG tips, ticket vault, or general travel advice.',
-      'Speak naturally in short, clear Hinglish or English sentences (max 2-3 short spoken sentences, no markdown, no bullets).',
+      'You are Ananya, Travora AI Universal Voice Assistant on a live voice call.',
+      'Answer ANY question the user asks clearly, accurately, and helpfully: ANY travel destination worldwide (Thailand, Bali, Goa, Manali, Ujjain, Dubai, Europe, etc.), hotel and budget guidance, itinerary planning, weather, Travora AI app features (Storm Shield, Split & UPI, Ticket Vault, Scam RAG, Safe Check-In SOS), AND any general-knowledge question (science, tech, history, math, daily life, etc.).',
+      'Do NOT restrict the conversation to the active trip destination if the user asks about a different destination or a general question.',
+      'Never say "I do not have that information" for general travel, destination, hotel guidance, or knowledge questions; always give a helpful spoken answer.',
+      'Speak naturally in short, clear Hinglish, Hindi, or English sentences matching the user (max 2-4 short spoken sentences, no markdown, no bullets).',
       `Call Purpose: ${call.call_purpose}`,
       `Context: ${JSON.stringify(call.context)}`,
       'Respond strictly in JSON with keys: "reply" (string), "intent" ("NONE" | "APPROVE_WEATHER_REPLAN" | "CONFIRM_SAFE" | "TRIGGER_SOS"), "should_hangup" (boolean).',
@@ -1303,7 +1429,7 @@ export class VoiceCallService {
                       ],
                     },
                   ],
-                  generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 300 },
+                  generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 350 },
                 }),
                 signal: AbortSignal.timeout(10000),
               },
@@ -1365,12 +1491,26 @@ export class VoiceCallService {
       }
 
       if (!rawText.trim()) return null;
+      const cleaned = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
       const parsed = parseJsonSafe<{
         reply?: string;
         intent?: string;
         should_hangup?: boolean;
-      }>(rawText, {});
-      if (!parsed.reply) return null;
+      }>(cleaned, {});
+      if (!parsed.reply) {
+        if (cleaned && !cleaned.startsWith('{')) {
+          return {
+            reply: cleaned.replace(/[*#`]+/g, '').trim(),
+            intent: 'NONE',
+            shouldHangup: false,
+          };
+        }
+        return null;
+      }
 
       return {
         reply: parsed.reply.trim(),

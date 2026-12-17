@@ -495,3 +495,73 @@ test('Bolna unverified trial error falls back cleanly to INTERNET_CALL and /pend
     await srv.close();
   }
 });
+
+test('CUSTOM Bolna call sends general_ai_assistant context and answers arbitrary questions without Ujjain/weather lock', async () => {
+  let capturedPayload: Record<string, unknown> = {};
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('api.bolna.ai/call')) {
+      capturedPayload = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({ execution_id: 'bolna-custom-1', status: 'queued' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('en.wikipedia.org/w/api.php')) {
+      return new Response(
+        JSON.stringify({ query: { search: [{ title: 'Thailand' }] } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('en.wikipedia.org/api/rest_v1/page/summary/Thailand')) {
+      return new Response(
+        JSON.stringify({
+          extract: 'Thailand is a country in Southeast Asia known for Bangkok, beaches, and temples.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  const srv = await startVoiceTestServer({
+    twilioConfig: {
+      bolnaApiKey: 'bn-test-key',
+      bolnaAgentId: 'agent-custom-1',
+    },
+    fetchImpl: mockFetch,
+  });
+
+  try {
+    const trigger = await jsonFetch(`${srv.baseUrl}/api/calls/trigger`, {
+      method: 'POST',
+      body: JSON.stringify({
+        trip_id: 'TRIP-GOA-2026',
+        user_name: 'Shashank',
+        phone_number: '9730689913',
+        call_purpose: 'CUSTOM',
+      }),
+    });
+
+    assert.equal(trigger.status, 201);
+    const userData = capturedPayload.user_data as Record<string, unknown>;
+    assert.ok(userData);
+    assert.equal(userData.update_type, 'general_ai_assistant');
+    assert.ok(!String(userData.update_details).includes('weather alert'));
+
+    const callId = (trigger.body.call as Record<string, unknown>).id as string;
+    const opening = ((trigger.body.call as Record<string, unknown>).transcript as Array<{ text: string }>)[0].text;
+    assert.ok(!opening.includes('Goa, India trip'));
+
+    // Saying "nahi mujhe Thailand jana hai" should NOT hang up and should answer about Thailand
+    const turn = await jsonFetch(`${srv.baseUrl}/api/calls/${callId}/turn`, {
+      method: 'POST',
+      body: JSON.stringify({ user_message: 'Nahi mujhe Thailand jana hai, wahan ke baare mein batao' }),
+    });
+    assert.equal(turn.status, 200);
+    assert.equal(turn.body.should_hangup, false);
+    assert.ok(String(turn.body.reply).includes('Thailand'));
+  } finally {
+    await srv.close();
+  }
+});

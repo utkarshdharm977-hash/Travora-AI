@@ -279,7 +279,12 @@ class _AiVoiceCallDialogState extends State<AiVoiceCallDialog>
       case 'SETTLEMENT_REMINDER':
         return ['Haan UPI summary bhejo', 'Thanks bye'];
       default:
-        return ['Mera trip status batao', 'Thanks bye'];
+        return [
+          'Thailand trip plan batao',
+          'Mera trip status batao',
+          'Weather in Delhi',
+          'Thanks bye',
+        ];
     }
   }
 

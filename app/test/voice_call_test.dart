@@ -342,5 +342,50 @@ void main() {
       expect(turn.reply, isNot(contains('Genoa')));
       expect(turn.reply, isNot(contains('Voice call reply')));
     });
+
+    test('CUSTOM call purpose greets for any question without weather alert lock and answers general questions', () async {
+      BackendApiService.configure('');
+      final trip = TripSeedData.createInitialTrip();
+      final user = AppUser.demoDefault();
+      final session = await VoiceCallService.triggerHybridCall(
+        user: user,
+        trip: trip,
+        callPurpose: 'CUSTOM',
+      );
+
+      expect(session.transcript.first.text, isNot(contains('weather alert')));
+      expect(session.transcript.first.text, contains('kisi bhi destination'));
+
+      final ctx = AppAiContext(
+        user: user,
+        trip: trip,
+        expenses: TripSeedData.initialExpenses(),
+        packingItems: TripSeedData.initialPackingList(),
+        bookings: TripSeedData.bookingsForTrip(trip),
+        guides: TripSeedData.insiderGuides(),
+      );
+
+      final mockClient = MockClient((request) async {
+        if (request.url.host == 'api.duckduckgo.com') {
+          return http.Response(
+            jsonEncode({
+              'Heading': 'Thailand',
+              'AbstractText': 'Thailand is a popular Southeast Asian destination famous for Bangkok, Phuket, and Chiang Mai.',
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final turn = await VoiceCallService.sendTurn(
+        session: session,
+        userMessage: 'Haan mujhe Thailand trip plan batao',
+        localContext: ctx,
+        client: mockClient,
+      );
+      expect(turn.shouldHangup, false);
+      expect(turn.reply, contains('Thailand'));
+    });
   });
 }
