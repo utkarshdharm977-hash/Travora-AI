@@ -20,6 +20,7 @@ async function startTestServer(overrides: AppConfig = {}) {
 
   return {
     baseUrl,
+    db,
     close: async () => {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
@@ -984,6 +985,70 @@ test('Forgot Password OTP flow validates email, enforces 3-attempt lockout, rese
     });
     assert.equal(newLogin.status, 200);
     assert.ok(typeof newLogin.body.token === 'string' && newLogin.body.token.length > 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Orphaned user_registrations without user_logins can recover via Forgot Password and log in by phone or email', async () => {
+  const sentEmails: Array<{ to: string; otp: string }> = [];
+  const srv = await startTestServer({
+    emailConfig: {
+      sendHandler: async (payload) => {
+        const otpMatch = payload.text.match(/\b(\d{6})\b/);
+        sentEmails.push({ to: payload.to, otp: otpMatch?.[1] ?? '' });
+      },
+    },
+  });
+
+  try {
+    // Simulate legacy/orphaned user in user_registrations without user_logins
+    await srv.db.execute(
+      `INSERT INTO user_registrations (id, name, email, whatsapp_phone, role, upi_handle, whatsapp_alerts_enabled, registered_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+      ['usr-orphan-1', 'Utkarsh', 'orphan.user@gmail.com', '919229487187', 'Organizer', 'utkarsh@okaxis', '2026-12-13T15:20:40.505Z'],
+    );
+
+    const failLogin = await jsonFetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      body: JSON.stringify({ whatsapp_phone: '9229487187', password: 'any-password' }),
+    });
+    assert.equal(failLogin.status, 401);
+    assert.equal(failLogin.body.error, 'PASSWORD_RESET_REQUIRED');
+    assert.ok(String(failLogin.body.message).includes('orphan.user@gmail.com'));
+
+    // Request Forgot Password OTP for orphaned user
+    const otpReq = await jsonFetch(`${srv.baseUrl}/api/auth/forgot-password/request-otp`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'Orphan.User@Gmail.com' }),
+    });
+    assert.equal(otpReq.status, 200);
+    assert.equal(sentEmails.length, 1);
+
+    // Reset password -> creates user_logins row
+    const resetRes = await jsonFetch(`${srv.baseUrl}/api/auth/forgot-password/reset`, {
+      method: 'POST',
+      body: JSON.stringify({
+        email: 'orphan.user@gmail.com',
+        otp: sentEmails[0].otp,
+        new_password: 'recovered-pass-99',
+      }),
+    });
+    assert.equal(resetRes.status, 200);
+
+    // Login by 10-digit phone, 0-prefixed phone, and mixed-case email all succeed
+    for (const payload of [
+      { whatsapp_phone: '9229487187', password: 'recovered-pass-99' },
+      { whatsapp_phone: '09229487187', password: 'recovered-pass-99' },
+      { email: 'Orphan.User@Gmail.com', password: 'recovered-pass-99' },
+    ]) {
+      const okLogin = await jsonFetch(`${srv.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      assert.equal(okLogin.status, 200);
+      assert.equal((okLogin.body.user as Record<string, unknown>).id, 'usr-orphan-1');
+    }
   } finally {
     await srv.close();
   }

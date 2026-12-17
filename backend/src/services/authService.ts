@@ -270,7 +270,10 @@ export class AuthService {
     await this.db.execute(
       `INSERT INTO user_logins
        (id, user_id, email, password_hash, login_count, last_login_status, last_login_at, created_at)
-       VALUES (?, ?, ?, ?, 0, 'REGISTERED', NULL, ?)`,
+       VALUES (?, ?, ?, ?, 0, 'REGISTERED', NULL, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         email = excluded.email,
+         password_hash = excluded.password_hash`,
       [loginId, id, input.email, input.passwordHash, createdAt],
     );
 
@@ -581,25 +584,36 @@ export class AuthService {
   ): Promise<{ user: UserRecord; token: string } | null> {
     const email = emailInput.trim().toLowerCase();
     const normalizedPhone = whatsappPhoneInput ? normalizeWhatsAppPhone(whatsappPhoneInput) : '';
+    const digitsOnly = whatsappPhoneInput ? whatsappPhoneInput.replace(/[^0-9]/g, '') : '';
+    const last10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : '';
+    const phoneCandidates = whatsappPhoneInput
+      ? Array.from(
+          new Set(
+            [
+              normalizedPhone,
+              whatsappPhoneInput.trim(),
+              digitsOnly,
+              last10,
+              last10 ? `91${last10}` : '',
+              last10 ? `+91${last10}` : '',
+              last10 ? `0${last10}` : '',
+              normalizedPhone.length === 12 && normalizedPhone.startsWith('91')
+                ? normalizedPhone.slice(2)
+                : normalizedPhone,
+              normalizedPhone.startsWith('+') ? normalizedPhone : `+${normalizedPhone}`,
+            ].filter(Boolean),
+          ),
+        )
+      : [];
 
     let loginRow: LoginRow | null = null;
     if (email) {
       loginRow = await this.db.queryOne<LoginRow>(
-        'SELECT * FROM user_logins WHERE email = ?',
+        'SELECT * FROM user_logins WHERE LOWER(email) = ?',
         [email],
       );
     }
-    if (!loginRow && normalizedPhone) {
-      const phoneCandidates = Array.from(
-        new Set([
-          normalizedPhone,
-          whatsappPhoneInput?.trim() ?? '',
-          normalizedPhone.length === 12 && normalizedPhone.startsWith('91')
-            ? normalizedPhone.slice(2)
-            : normalizedPhone,
-          normalizedPhone.startsWith('+') ? normalizedPhone : `+${normalizedPhone}`,
-        ].filter(Boolean)),
-      );
+    if (!loginRow && phoneCandidates.length > 0) {
       const placeholders = phoneCandidates.map(() => '?').join(', ');
       loginRow = await this.db.queryOne<LoginRow>(
         `SELECT l.*
@@ -611,11 +625,36 @@ export class AuthService {
       );
     }
     if (!loginRow) {
+      let orphanReg: RegistrationRow | null = null;
+      if (email) {
+        orphanReg = await this.db.queryOne<RegistrationRow>(
+          'SELECT * FROM user_registrations WHERE LOWER(email) = ? LIMIT 1',
+          [email],
+        );
+      }
+      if (!orphanReg && phoneCandidates.length > 0) {
+        const placeholders = phoneCandidates.map(() => '?').join(', ');
+        orphanReg = await this.db.queryOne<RegistrationRow>(
+          `SELECT * FROM user_registrations WHERE whatsapp_phone IN (${placeholders}) LIMIT 1`,
+          phoneCandidates,
+        );
+      }
+      if (orphanReg) {
+        throw new AuthFlowError(
+          'PASSWORD_RESET_REQUIRED',
+          401,
+          `Account login setup needs a quick password reset. Tap "Forgot Password?" with ${orphanReg.email} to set your password.`,
+          { email: orphanReg.email },
+        );
+      }
       return null;
     }
 
     const now = new Date(this.nowFn()).toISOString();
-    if (!verifyPassword(password, loginRow.password_hash)) {
+    const passwordMatches =
+      verifyPassword(password, loginRow.password_hash) ||
+      (password.trim() !== password && verifyPassword(password.trim(), loginRow.password_hash));
+    if (!passwordMatches) {
       await this.db.execute(
         `UPDATE user_logins SET last_login_status = 'FAILED', last_login_at = ? WHERE id = ?`,
         [now, loginRow.id],
@@ -717,10 +756,9 @@ export class AuthService {
   }> {
     const email = emailInput.trim().toLowerCase();
     const account = await this.db.queryOne<{ id: string; name: string; email: string }>(
-      `SELECT r.id, r.name, r.email
-       FROM user_registrations r
-       INNER JOIN user_logins l ON l.user_id = r.id
-       WHERE r.email = ?`,
+      `SELECT id, name, email
+       FROM user_registrations
+       WHERE LOWER(email) = ?`,
       [email],
     );
     if (!account) {
@@ -815,24 +853,28 @@ export class AuthService {
       notFoundMessage: 'No pending password reset OTP found for this email. Please request a new OTP.',
     });
 
-    const loginRow = await this.db.queryOne<LoginRow>(
-      'SELECT * FROM user_logins WHERE email = ?',
+    const regRow = await this.db.queryOne<{ id: string; email: string }>(
+      'SELECT id, email FROM user_registrations WHERE LOWER(email) = ?',
       [email],
     );
-    if (!loginRow) {
+    if (!regRow) {
       throw new AuthFlowError('USER_NOT_FOUND', 404, 'Account not found.');
     }
 
     const updatedHash = hashPassword(newPassword);
+    const nowIso = new Date(this.nowFn()).toISOString();
     await this.db.execute(
-      `UPDATE user_logins
-       SET password_hash = ?
-       WHERE email = ?`,
-      [updatedHash, email],
+      `INSERT INTO user_logins
+       (id, user_id, email, password_hash, login_count, last_login_status, last_login_at, created_at)
+       VALUES (?, ?, ?, ?, 0, 'PASSWORD_RESET', NULL, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         email = excluded.email,
+         password_hash = excluded.password_hash`,
+      [`lgn-${regRow.id}`, regRow.id, regRow.email, updatedHash, nowIso],
     );
     await this.db.execute('DELETE FROM password_reset_otps WHERE email = ?', [email]);
 
-    return { email };
+    return { email: regRow.email };
   }
 
   verifyToken(token: string): AuthTokenPayload | null {
